@@ -1,0 +1,168 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { buildWhatsAppUrl, getAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { calculateBookingEstimate, TimeSlotType } from "@/lib/pricing";
+import { createBookingWithLock } from "@/lib/booking-engine";
+import { handleApiError } from "@/lib/api-utils";
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const venueSlug = String(body.venueSlug || "").trim();
+    const hallId = String(body.hallId || "").trim();
+    const packageId = body.packageId ? String(body.packageId).trim() : null;
+    const eventDate = String(body.eventDate || "").trim();
+    const timeSlot = (body.timeSlot || "NIGHT") as TimeSlotType;
+    const eventType = String(body.eventType || "WEDDING").trim();
+    const guestCount = Math.max(20, Number(body.guestCount) || 300);
+
+    const customerName = String(body.customerName || "").trim();
+    const customerPhone = normalizeBdPhone(String(body.customerPhone || ""));
+    const customerWhatsapp = body.customerWhatsapp
+      ? normalizeBdPhone(String(body.customerWhatsapp))
+      : customerPhone;
+    const customerEmail = body.customerEmail ? String(body.customerEmail).trim() : null;
+    const notes = body.notes ? String(body.notes).trim() : null;
+
+    if (!venueSlug || !hallId || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+      return NextResponse.json(
+        { error: "Valid venue, hall, and event date (YYYY-MM-DD) are required." },
+        { status: 400 }
+      );
+    }
+    if (!customerName || !isValidBdPhone(customerPhone)) {
+      return NextResponse.json(
+        { error: "Your name and valid 11-digit Bangladeshi mobile number are required." },
+        { status: 400 }
+      );
+    }
+    if (!["DAY", "NIGHT", "FULL_DAY"].includes(timeSlot)) {
+      return NextResponse.json({ error: "Invalid time slot." }, { status: 400 });
+    }
+
+    const venue = await prisma.venue.findFirst({
+      where: { slug: venueSlug, status: "VERIFIED" },
+    });
+    if (!venue) {
+      return NextResponse.json({ error: "Verified venue not found." }, { status: 404 });
+    }
+
+    const hall = await prisma.hall.findFirst({
+      where: { id: hallId, venueId: venue.id, isActive: true, isPublic: true },
+    });
+    if (!hall) {
+      return NextResponse.json({ error: "Selected hall not found." }, { status: 404 });
+    }
+
+    const pkg = packageId
+      ? await prisma.eventPackage.findFirst({
+          where: { id: packageId, venueId: venue.id, isPublic: true },
+        })
+      : null;
+
+    const addons = {
+      outsideCatering: body.includeOutsideCatering ? pkg?.outsideCateringCharge || 20000 : 0,
+      lighting: body.includeLighting ? pkg?.lightingCharge || 15000 : 0,
+      decoration: body.includeDecoration ? pkg?.decorationCharge || 25000 : 0,
+      extraAcHours: Math.max(0, Math.min(8, Number(body.extraAcHours) || 0)),
+      overtimeHours: Math.max(0, Math.min(6, Number(body.overtimeHours) || 0)),
+    };
+
+    const estimate = calculateBookingEstimate({
+      hall,
+      venue,
+      eventDate,
+      timeSlot,
+      packageItem: pkg,
+      addons,
+    });
+
+    // Upsert customer strictly within this venue tenant
+    const customer = await prisma.customer.upsert({
+      where: {
+        venueId_phone: {
+          venueId: venue.id,
+          phone: customerPhone,
+        },
+      },
+      update: {
+        name: customerName,
+        whatsapp: customerWhatsapp,
+        email: customerEmail || undefined,
+      },
+      create: {
+        venueId: venue.id,
+        name: customerName,
+        phone: customerPhone,
+        whatsapp: customerWhatsapp,
+        email: customerEmail,
+      },
+    });
+
+    const booking = await createBookingWithLock({
+      venueId: venue.id,
+      hallId: hall.id,
+      customerId: customer.id,
+      packageId: pkg?.id ?? null,
+      eventDate,
+      timeSlot,
+      eventType,
+      guestCount,
+      status: "PENDING",
+      source: "PUBLIC_WEB",
+      rentAmount: estimate.adjustedBaseRent,
+      addonsJson: JSON.stringify(addons),
+      discountAmount: estimate.discountAmount,
+      vatAmount: estimate.vatAmount,
+      totalRentPayable: estimate.totalRentPayable,
+      securityDepositRequired: estimate.securityDepositRequired,
+      notes,
+    });
+
+    const appUrl = getAppUrl();
+    const trackingUrl = `${appUrl}/track?ref=${booking.referenceCode}`;
+    const whatsappVenueUrl = buildWhatsAppUrl(
+      venue.whatsapp || venue.phone,
+      `Assalamu Alaikum! I submitted a booking request on VenueFlow.\nRef: ${booking.referenceCode}\nHall: ${hall.name}\nDate: ${eventDate} (${timeSlot})\nEvent: ${eventType} (${guestCount} guests)\nName: ${customerName}\nPhone: ${customerPhone}\nTrack: ${trackingUrl}`
+    );
+
+    // Notify venue staff (in-app + logged SMS/Email simulation)
+    await prisma.notificationLog.create({
+      data: {
+        venueId: venue.id,
+        bookingId: booking.id,
+        channel: "IN_APP",
+        recipient: "Venue Staff",
+        title: "New public booking request",
+        message: `${customerName} (${customerPhone}) requested ${hall.name} on ${eventDate} (${timeSlot}). Ref: ${booking.referenceCode}`,
+        whatsappUrl: buildWhatsAppUrl(
+          customerPhone,
+          `Hello ${customerName}, thank you for your booking request at ${venue.name} (Ref: ${booking.referenceCode}) for ${eventDate}. We are reviewing availability and will confirm shortly.`
+        ),
+      },
+    });
+
+    return NextResponse.json(
+      {
+        referenceCode: booking.referenceCode,
+        trackingUrl: `/track?ref=${booking.referenceCode}`,
+        whatsappVenueUrl,
+        summary: {
+          venueName: venue.name,
+          hallName: hall.name,
+          eventDate,
+          timeSlot,
+          eventType,
+          guestCount,
+          status: booking.status,
+          estimate:
+            venue.priceVisibility === "QUOTE_ON_REQUEST" ? null : estimate,
+          priceVisibility: venue.priceVisibility,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

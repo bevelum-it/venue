@@ -1,0 +1,35 @@
+import type { Metadata } from "next";
+import { getAppUrl } from "@/lib/phone";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: {
+    default: "VenueFlow — Convention Hall Booking & SaaS Platform",
+    template: "%s | VenueFlow",
+  },
+  description:
+    "Search verified convention halls and party centres in Bangladesh. Check real-time available dates, view hall galleries, capacities, pricing estimates, and book directly.",
+  metadataBase: new URL(getAppUrl()),
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
+        {children}
+      </body>
+    </html>
+  );
+}
