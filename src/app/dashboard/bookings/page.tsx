@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { formatBdt } from "@/lib/phone";
 import { PAYMENT_METHOD_LABELS } from "@/lib/ledger";
+import { dateTimeInDhaka } from "@/lib/pricing";
 
 interface HallOption {
   id: string;
@@ -36,6 +37,9 @@ interface BookingItem {
   holdExpiresAt: string | null;
   totalRentPayable: number;
   notes: string | null;
+  representativeName: string | null;
+  representativePhone: string | null;
+  videoCallRequested: boolean;
   hall: { id: string; name: string };
   customer: { name: string; phone: string };
   ledger: { rentPaid: number; rentDue: number; depositHeld: number };
@@ -1012,6 +1016,17 @@ export default function DashboardBookingsPage() {
                   ? selectedBooking.notes || "Staff block"
                   : `${selectedBooking.eventType} · ${selectedBooking.guestCount} guests · ${selectedBooking.customer.phone}`}
               </p>
+              {selectedBooking.representativePhone && (
+                <p className="text-sm text-slate-600">
+                  Representative: {selectedBooking.representativeName},{" "}
+                  <a href={`tel:${selectedBooking.representativePhone}`} className="text-brand-700 hover:underline">
+                    {selectedBooking.representativePhone}
+                  </a>
+                </p>
+              )}
+              {selectedBooking.videoCallRequested && (
+                <p className="text-sm font-semibold text-blue-700">Wants a video call</p>
+              )}
               {!selectedBooking.isBlockedDate && (
                 <p className="mt-1 text-xs font-medium text-slate-700">
                   Rent: <strong>{formatBdt(selectedBooking.totalRentPayable)}</strong> · Paid:{" "}
@@ -1058,7 +1073,7 @@ export default function DashboardBookingsPage() {
                     className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
                   >
                     Date is free: tell them
-                    {w.offerExpiresAt && ` before ${new Date(w.offerExpiresAt).toLocaleString()}`}
+                    {w.offerExpiresAt && ` before ${dateTimeInDhaka(w.offerExpiresAt)}`}
                   </a>
                 ) : (
                   <span className="text-xs text-slate-500">Waiting</span>
@@ -1107,6 +1122,14 @@ export default function DashboardBookingsPage() {
                 <td className="px-4 py-3">
                   <div className="font-medium text-slate-900">{b.customer.name}</div>
                   <div className="text-xs text-slate-500">{b.customer.phone}</div>
+                  {b.representativePhone && (
+                    <div className="text-xs text-slate-500">
+                      Representative: {b.representativeName}, {b.representativePhone}
+                    </div>
+                  )}
+                  {b.videoCallRequested && (
+                    <div className="text-xs font-semibold text-blue-700">Wants a video call</div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-xs">
                   {b.isBlockedDate ? (
@@ -1132,7 +1155,7 @@ export default function DashboardBookingsPage() {
                   </span>
                   {b.status === "ON_HOLD" && b.holdExpiresAt && (
                     <div className="mt-0.5 text-[10px] text-blue-700">
-                      Exp: {new Date(b.holdExpiresAt).toLocaleString()}
+                      Exp: {dateTimeInDhaka(b.holdExpiresAt)}
                     </div>
                   )}
                 </td>
@@ -1208,7 +1231,7 @@ export default function DashboardBookingsPage() {
                 <input
                   required
                   type="tel"
-                  placeholder="017XXXXXXXX"
+                  placeholder="017XXXXXXXX or +44..."
                   value={form.customerPhone}
                   onChange={(e) => setForm({ ...form, customerPhone: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-sm"

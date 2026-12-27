@@ -189,6 +189,9 @@ model Booking {
   totalRentPayable        Int
   securityDepositRequired Int           @default(0)
   notes                   String?
+  representativeName      String? // person in Bangladesh for a customer who books from abroad
+  representativePhone     String?
+  videoCallRequested      Boolean       @default(false)
   priceBreakdownJson      String? // PriceBreakdown shown on quote, tracker and receipt
   refundPolicyJson        String? // the hall's rules as they were when booked
   policyAcceptedAt        DateTime?

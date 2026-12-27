@@ -98,7 +98,7 @@ export async function GET() {
             overdue: dueDate < today,
             whatsappUrl: buildWhatsAppUrl(
               b.customer.phone,
-              `Assalamu Alaikum ${b.customer.name}, BDT ${amount.toLocaleString()} for your booking ${b.referenceCode} at ${session.venueName} is due on ${dueDate}. Details: ${getAppUrl()}/track?ref=${b.referenceCode}&token=${b.trackingToken}`
+              `Assalamu Alaikum ${b.customer.name}, BDT ${amount.toLocaleString()} for your booking ${b.referenceCode} at ${session.venueName} is due on ${dueDate} (Bangladesh time). Details: ${getAppUrl()}/track?ref=${b.referenceCode}&token=${b.trackingToken}`
             ),
           });
         }

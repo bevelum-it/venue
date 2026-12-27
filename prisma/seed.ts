@@ -274,13 +274,13 @@ async function main() {
 
   // Customers & Bookings for Demo Surma
   const cust1 = await prisma.customer.upsert({
-    where: { venueId_phone: { venueId: amanVenue.id, phone: "01715223344" } },
+    where: { venueId_phone: { venueId: amanVenue.id, phone: "+8801715223344" } },
     update: {},
     create: {
       venueId: amanVenue.id,
       name: "Mahmudur Rahman Chowdhury",
-      phone: "01715223344",
-      whatsapp: "01715223344",
+      phone: "+8801715223344",
+      whatsapp: "+8801715223344",
       email: "mahmud.chowdhury@example.com",
       address: "Uposhohor Block D, Sylhet",
       internalNotes: "VIP referral from Sylhet Chamber. Confirmed wedding walima.",
@@ -288,13 +288,13 @@ async function main() {
   });
 
   const cust2 = await prisma.customer.upsert({
-    where: { venueId_phone: { venueId: amanVenue.id, phone: "01819556677" } },
+    where: { venueId_phone: { venueId: amanVenue.id, phone: "+8801819556677" } },
     update: {},
     create: {
       venueId: amanVenue.id,
       name: "Nusrat Jahan Tania",
-      phone: "01819556677",
-      whatsapp: "01819556677",
+      phone: "+8801819556677",
+      whatsapp: "+8801819556677",
       email: "nusrat.tania@example.com",
       address: "Amberkhana, Sylhet",
       internalNotes: "Requested temporary hold for sister's holud ceremony.",
@@ -302,13 +302,13 @@ async function main() {
   });
 
   const cust3 = await prisma.customer.upsert({
-    where: { venueId_phone: { venueId: amanVenue.id, phone: "01911887766" } },
+    where: { venueId_phone: { venueId: amanVenue.id, phone: "+8801911887766" } },
     update: {},
     create: {
       venueId: amanVenue.id,
       name: "Sylhet Tech Forum",
-      phone: "01911887766",
-      whatsapp: "01911887766",
+      phone: "+8801911887766",
+      whatsapp: "+8801911887766",
       email: "events@forum.example",
       address: "Zindabazar, Sylhet",
     },
@@ -607,12 +607,12 @@ async function main() {
   }
 
   const kCust = await prisma.customer.upsert({
-    where: { venueId_phone: { venueId: kushiaraVenue.id, phone: "01799112233" } },
+    where: { venueId_phone: { venueId: kushiaraVenue.id, phone: "+8801799112233" } },
     update: {},
     create: {
       venueId: kushiaraVenue.id,
       name: "Barak Confidential Client",
-      phone: "01799112233",
+      phone: "+8801799112233",
       internalNotes: "Must NEVER be visible to Demo Surma tenant.",
     },
   });

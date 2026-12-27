@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { buildWhatsAppUrl, getAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { buildWhatsAppUrl, getAppUrl, isAbroad, toIntlPhone } from "@/lib/phone";
 import { calculateBookingEstimate, isCalendarDate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { createBookingWithLock } from "@/lib/booking-engine";
 import { hallMaxGuests } from "@/lib/booking-rules";
@@ -21,10 +21,13 @@ export async function POST(req: NextRequest) {
     const guestCount = Math.max(20, Math.round(Number(body.guestCount)) || 300);
 
     const customerName = String(body.customerName || "").trim().slice(0, 100);
-    const customerPhone = normalizeBdPhone(String(body.customerPhone || ""));
+    const customerPhone = toIntlPhone(String(body.customerPhone || ""));
     const customerWhatsapp = body.customerWhatsapp
-      ? normalizeBdPhone(String(body.customerWhatsapp))
+      ? toIntlPhone(String(body.customerWhatsapp))
       : customerPhone;
+    const representativeName = String(body.representativeName || "").trim().slice(0, 100) || null;
+    const representativePhone = toIntlPhone(String(body.representativePhone || ""));
+    const videoCallRequested = body.videoCallRequested === true;
     const customerEmail = body.customerEmail ? String(body.customerEmail).trim() : null;
     const notes = body.notes ? String(body.notes).trim().slice(0, 1000) : null;
 
@@ -37,9 +40,19 @@ export async function POST(req: NextRequest) {
     if (eventDate < todayInDhaka()) {
       return NextResponse.json({ error: "The event date has already passed." }, { status: 400 });
     }
-    if (!customerName || !isValidBdPhone(customerPhone)) {
+    if (!customerName || !customerPhone) {
       return NextResponse.json(
-        { error: "Your name and valid 11-digit Bangladeshi mobile number are required." },
+        { error: "Your name and a valid mobile number are required. Check the country code." },
+        { status: 400 }
+      );
+    }
+    const representativeGiven = Boolean(representativeName || body.representativePhone);
+    if (
+      (representativeGiven || isAbroad(customerPhone)) &&
+      (!representativeName || !representativePhone || isAbroad(representativePhone))
+    ) {
+      return NextResponse.json(
+        { error: "Give the name and Bangladeshi mobile number of someone who can speak for you in Bangladesh." },
         { status: 400 }
       );
     }
@@ -154,17 +167,25 @@ export async function POST(req: NextRequest) {
       refundPolicyJson: venue.refundPolicyJson,
       policyAcceptedAt: venue.refundPolicyJson ? new Date() : null,
       instalmentPlanJson: venue.instalmentPlanJson,
+      representativeName,
+      representativePhone,
+      videoCallRequested,
       notes:
         customer.name === customerName
           ? notes
           : [`Requested by: ${customerName}`, notes].filter(Boolean).join("\n"),
     });
 
+    const extraDetails = [
+      representativePhone && `Representative in Bangladesh: ${representativeName} (${representativePhone})`,
+      videoCallRequested && "Wants to see the hall by video call",
+    ].filter(Boolean);
+
     const appUrl = getAppUrl();
     const trackingUrl = `${appUrl}/track?ref=${booking.referenceCode}`;
     const whatsappVenueUrl = buildWhatsAppUrl(
       venue.whatsapp || venue.phone,
-      `Assalamu Alaikum! I submitted a booking request on VenueFlow.\nRef: ${booking.referenceCode}\nHall: ${hall.name}\nDate: ${eventDate} (${timeSlot})\nEvent: ${eventType} (${guestCount} guests)\nName: ${customerName}\nPhone: ${customerPhone}\nTrack: ${trackingUrl}`
+      `Assalamu Alaikum! I submitted a booking request on VenueFlow.\nRef: ${booking.referenceCode}\nHall: ${hall.name}\nDate: ${eventDate} (${timeSlot}, Bangladesh time)\nEvent: ${eventType} (${guestCount} guests)\nName: ${customerName}\nPhone: ${customerPhone}\n${extraDetails.map((line) => `${line}\n`).join("")}Track: ${trackingUrl}`
     );
 
     // Notify venue staff (in-app + logged SMS/Email simulation)
@@ -175,10 +196,10 @@ export async function POST(req: NextRequest) {
         channel: "IN_APP",
         recipient: "Venue Staff",
         title: "New public booking request",
-        message: `${customerName} (${customerPhone}) requested ${hall.name} on ${eventDate} (${timeSlot}). Ref: ${booking.referenceCode}`,
+        message: `${customerName} (${customerPhone}) requested ${hall.name} on ${eventDate} (${timeSlot}). Ref: ${booking.referenceCode}${extraDetails.map((line) => `. ${line}`).join("")}`,
         whatsappUrl: buildWhatsAppUrl(
           customerPhone,
-          `Hello ${customerName}, thank you for your booking request at ${venue.name} (Ref: ${booking.referenceCode}) for ${eventDate}. We are reviewing availability and will confirm shortly.`
+          `Hello ${customerName}, thank you for your booking request at ${venue.name} (Ref: ${booking.referenceCode}) for ${eventDate} (Bangladesh time). We are reviewing availability and will confirm shortly.`
         ),
       },
     });

@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
       ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments),
       whatsappUrl: buildWhatsAppUrl(
         b.customer.whatsapp || b.customer.phone,
-        `Assalamu Alaikum ${b.customer.name}, regarding your booking ${b.referenceCode} at ${session.venueName} (${b.hall.name}) on ${b.eventDate} (${b.timeSlot}). Current status: ${b.status}.`
+        `Assalamu Alaikum ${b.customer.name}, regarding your booking ${b.referenceCode} at ${session.venueName} (${b.hall.name}) on ${b.eventDate} (${b.timeSlot}, Bangladesh time). Current status: ${b.status}.`
       ),
     }));
 

@@ -9,7 +9,7 @@ import {
 } from "@/lib/ledger";
 import { buildWhatsAppUrl, formatBdt, getAppUrl } from "@/lib/phone";
 import { PriceLines } from "@/components/PriceLines";
-import { readBreakdown } from "@/lib/pricing";
+import { dateTimeInDhaka, readBreakdown } from "@/lib/pricing";
 import { ReceiptPrintActions } from "@/components/ReceiptPrintActions";
 
 export const dynamic = "force-dynamic";
@@ -127,7 +127,7 @@ export default async function ReceiptPage({
                 #{payment.receiptNumber}
               </div>
               <div className="text-xs text-slate-500">
-                Date: {new Date(payment.paidAt).toLocaleDateString("en-GB")}
+                Date: {dateTimeInDhaka(payment.paidAt)}
               </div>
             </div>
           </div>
@@ -149,7 +149,7 @@ export default async function ReceiptPage({
               </div>
               <div className="mt-1 font-bold text-slate-900">{payment.booking.hall.name}</div>
               <div className="text-xs text-slate-600">
-                {payment.booking.eventDate} ({payment.booking.timeSlot}) · Ref:{" "}
+                {payment.booking.eventDate} ({payment.booking.timeSlot}, Bangladesh time) · Ref:{" "}
                 <span className="font-mono font-semibold">{payment.booking.referenceCode}</span>
               </div>
             </div>

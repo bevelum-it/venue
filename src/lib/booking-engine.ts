@@ -88,7 +88,7 @@ export async function expireStaleHolds(): Promise<number> {
           message: `Hold expired for ${booking.referenceCode} (${booking.hall.name} on ${booking.eventDate}). Slot is now available again.`,
           whatsappUrl: buildWhatsAppUrl(
             booking.customer.phone,
-            `Hello ${booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} has expired.`
+            `Hello ${booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} (Bangladesh time) has expired.`
           ),
         },
       });
@@ -217,6 +217,9 @@ export interface CreateBookingWithLockInput {
   totalRentPayable: number;
   securityDepositRequired?: number;
   notes?: string | null;
+  representativeName?: string | null;
+  representativePhone?: string | null;
+  videoCallRequested?: boolean;
   priceBreakdownJson?: string | null;
   refundPolicyJson?: string | null;
   policyAcceptedAt?: Date | null;
@@ -288,6 +291,9 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           totalRentPayable: input.totalRentPayable,
           securityDepositRequired: input.securityDepositRequired ?? 0,
           notes: input.notes ?? null,
+          representativeName: input.representativeName ?? null,
+          representativePhone: input.representativePhone ?? null,
+          videoCallRequested: input.videoCallRequested ?? false,
           priceBreakdownJson: input.priceBreakdownJson ?? null,
           refundPolicyJson: input.refundPolicyJson ?? null,
           policyAcceptedAt: input.policyAcceptedAt ?? null,

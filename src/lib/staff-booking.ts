@@ -2,7 +2,7 @@ import { AuthError, SessionPayload } from "./auth";
 import { createBookingWithLock } from "./booking-engine";
 import { hallMaxGuests } from "./booking-rules";
 import { PAYMENT_METHOD_LABELS } from "./ledger";
-import { isValidBdPhone, normalizeBdPhone } from "./phone";
+import { toIntlPhone } from "./phone";
 import {
   calculateBookingEstimate,
   isCalendarDate,
@@ -56,22 +56,23 @@ export async function createStaffBooking(
 
   let customerId: string;
   if (isBlockedDate) {
+    const phone = toIntlPhone(venue.phone) ?? venue.phone;
     const internalCustomer = await prisma.customer.upsert({
-      where: { venueId_phone: { venueId: session.venueId, phone: venue.phone } },
+      where: { venueId_phone: { venueId: session.venueId, phone } },
       update: {},
       create: {
         venueId: session.venueId,
         name: "Internal Maintenance / Block",
-        phone: venue.phone,
+        phone,
         internalNotes: "System record for blocked venue dates.",
       },
     });
     customerId = internalCustomer.id;
   } else {
     const customerName = String(body.customerName || "").trim();
-    const customerPhone = normalizeBdPhone(String(body.customerPhone || ""));
-    if (!customerName || !isValidBdPhone(customerPhone)) {
-      throw new AuthError("Customer name and valid 11-digit BD mobile number are required.", 400);
+    const customerPhone = toIntlPhone(String(body.customerPhone || ""));
+    if (!customerName || !customerPhone) {
+      throw new AuthError("Customer name and a valid mobile number are required. Start numbers from abroad with +, such as +44.", 400);
     }
     const customer = await prisma.customer.upsert({
       where: { venueId_phone: { venueId: session.venueId, phone: customerPhone } },

@@ -79,7 +79,7 @@ export default function DashboardCustomersPage() {
         />
         <input
           required
-          placeholder="017XXXXXXXX"
+          placeholder="017XXXXXXXX or +44..."
           value={form.phone}
           onChange={(e) => setForm({ ...form, phone: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"

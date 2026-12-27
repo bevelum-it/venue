@@ -12,6 +12,7 @@ import {
   refundPercent,
   slotTimesProblem,
 } from "../src/lib/booking-rules";
+import { toIntlPhone } from "../src/lib/phone";
 import { calculateBookingEstimate, todayInDhaka } from "../src/lib/pricing";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
@@ -37,6 +38,20 @@ async function call(path: string, body?: unknown, method = body ? "POST" : "GET"
 }
 
 function pureRules() {
+  for (const [typed, stored] of [
+    ["01712-345678", "+8801712345678"],
+    ["+880 01712345678", "+8801712345678"],
+    ["8801712345678", "+8801712345678"],
+    ["+44 07911 123456", "+447911123456"],
+    ["0044 7911 123456", "+447911123456"],
+    ["+353 85 123 4567", "+353851234567"],
+    ["+4401712345678", null], // a Bangladeshi number typed under the UK
+    ["07911 123456", null],
+    ["+44 7911 12345", null],
+    ["+8801112345678", null],
+    ["", null],
+  ] as const) assert.equal(toIntlPhone(typed), stored, typed);
+
   const times = { dayStart: "10:00", dayEnd: "16:00", nightStart: "18:00", nightEnd: "23:30", cleaningGapMinutes: 120 };
   assert.equal(slotTimesProblem(times), null);
   assert.match(slotTimesProblem({ ...times, dayEnd: "16:30" })!, /day and night/);
@@ -251,6 +266,35 @@ async function main() {
   const imported = (await call("/api/dashboard/bookings/import", { hallId, text })).json.results;
   assert.deepEqual(imported.map((r: { ok: boolean }) => r.ok), [true, false, false, true, false]);
   pass("Phone bookings save the advance; import adds good lines and explains bad ones");
+
+  // --- booking from abroad
+  const ukPhone = `+447${run.slice(-9)}`;
+  const abroad = {
+    ...request, eventDate: date(10), acceptPolicy: true, customerName: "London Family", customerPhone: ukPhone.replace("+44", "+44 0"),
+    representativeName: "Local Uncle", representativePhone: phone(11), videoCallRequested: true,
+  };
+  for (const bad of [{ representativeName: "" }, { representativePhone: "" }, { representativePhone: "+447911123456" }]) {
+    assert.equal((await call("/api/public/bookings", { ...abroad, ...bad }, "POST", "")).status, 400);
+  }
+  const fromUk = await call("/api/public/bookings", abroad, "POST", "");
+  assert.equal(fromUk.status, 201, fromUk.text);
+  const listed = (await call("/api/dashboard/bookings")).json.bookings.find(
+    (b: { referenceCode: string }) => b.referenceCode === fromUk.json.referenceCode
+  );
+  assert.deepEqual(
+    [listed.customer.phone, listed.representativeName, listed.representativePhone, listed.videoCallRequested],
+    [ukPhone, "Local Uncle", `+88${phone(11)}`, true]
+  );
+  assert(listed.whatsappUrl.startsWith(`https://wa.me/${ukPhone.slice(1)}?`));
+  const byPhone = (typed: string) =>
+    call(`/api/public/track?ref=${fromUk.json.referenceCode}&phone=${encodeURIComponent(typed)}`, undefined, "GET", "");
+  assert.equal((await byPhone(ukPhone)).status, 200);
+  assert.equal((await byPhone(phone(1))).status, 404);
+  const waiting = await call("/api/public/waitlist", {
+    hallId, eventDate: date(2), timeSlot: "DAY", customerName: "London Family", customerPhone: ukPhone,
+  }, "POST", "");
+  assert.equal(waiting.status, 201, waiting.text);
+  pass("A UK number books with a representative in Bangladesh, and can track and join the waitlist");
   console.log("\nALL BOOKING AND MONEY CHECKS PASSED");
 }
 

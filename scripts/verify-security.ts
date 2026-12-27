@@ -97,7 +97,7 @@ async function main() {
   assert.equal(blind.status, 404);
   assert(!blind.text.includes("3344"));
   assert.equal((await call(`${track}&phone=01700000009`)).status, 404);
-  assert.equal((await call(`${track}&phone=${seeded.customer.phone}`)).status, 200);
+  assert.equal((await call(`${track}&phone=01715223344`)).status, 200);
   assert.equal((await call(`${track}&token=${seeded.trackingToken}`)).status, 200);
   const receipt = `/receipt/${seeded.payments[0].receiptNumber}`;
   assert(!(await call(`${receipt}?digits=3344`)).text.includes(seeded.customer.name));
@@ -131,8 +131,8 @@ async function main() {
 
   assert.equal((await call("/api/public/bookings", { ...good, packageId: pkg.id })).status, 201);
   assert.equal((await call("/api/public/bookings", { ...good, customerName: "Impostor", customerWhatsapp: "01700000009" })).status, 201);
-  const customer = await prisma.customer.findFirstOrThrow({ where: { phone: phoneB } });
-  assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", phoneB]);
+  const customer = await prisma.customer.findFirstOrThrow({ where: { phone: `+88${phoneB}` } });
+  assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", `+88${phoneB}`]);
   pass("A stranger's request cannot change an existing customer's contact details");
 
   // --- owner-entered prices and capacities
@@ -184,8 +184,8 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.booking.deleteMany({ where: { customer: { phone: phoneB } } });
-    await prisma.customer.deleteMany({ where: { phone: phoneB } });
+    await prisma.booking.deleteMany({ where: { customer: { phone: `+88${phoneB}` } } });
+    await prisma.customer.deleteMany({ where: { phone: `+88${phoneB}` } });
     await prisma.user.deleteMany({ where: { phone: phoneA } });
     const testVenue = { venue: { users: { some: { phone: phoneC } } } };
     await prisma.auditLog.deleteMany({ where: testVenue });

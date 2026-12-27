@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { expireStaleHolds } from "@/lib/booking-engine";
-import { isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { toIntlPhone } from "@/lib/phone";
 import { isCalendarDate, todayInDhaka } from "@/lib/pricing";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getSlotUnitsForTimeSlot } from "@/lib/slots";
@@ -15,14 +15,14 @@ export async function POST(req: NextRequest) {
     const eventDate = String(body.eventDate || "");
     const timeSlot = String(body.timeSlot || "");
     const name = String(body.customerName || "").trim().slice(0, 100);
-    const phone = normalizeBdPhone(String(body.customerPhone || ""));
+    const phone = toIntlPhone(String(body.customerPhone || ""));
 
     if (!isCalendarDate(eventDate) || eventDate < todayInDhaka() || !["DAY", "NIGHT", "FULL_DAY"].includes(timeSlot)) {
       return NextResponse.json({ error: "Choose a coming date and a time slot." }, { status: 400 });
     }
-    if (!name || !isValidBdPhone(phone)) {
+    if (!name || !phone) {
       return NextResponse.json(
-        { error: "Your name and valid 11-digit Bangladeshi mobile number are required." },
+        { error: "Your name and a valid mobile number are required. Check the country code." },
         { status: 400 }
       );
     }

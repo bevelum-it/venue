@@ -12,7 +12,8 @@ import {
 import { Navbar } from "@/components/Navbar";
 import { formatBdt } from "@/lib/phone";
 import { describePolicy, type Instalment, type RefundPolicy } from "@/lib/booking-rules";
-import type { PriceBreakdown } from "@/lib/pricing";
+import { dateTimeInDhaka, type PriceBreakdown } from "@/lib/pricing";
+import { PhoneInput } from "@/components/PhoneInput";
 import { PriceLines } from "@/components/PriceLines";
 import { PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/ledger";
 
@@ -81,8 +82,7 @@ function HoldCountdown({ until }: { until: string }) {
   return (
     <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
       This date is held for you for <strong>{left}</strong> more. Pay the advance before{" "}
-      {new Date(until).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })}{" "}
-      (Bangladesh time) to keep it.
+      {dateTimeInDhaka(until)} to keep it.
       <span className="mt-0.5 block font-bn text-xs">এই সময়ের মধ্যে অগ্রিম না দিলে তারিখটি অন্যরা নিতে পারবেন।</span>
     </div>
   );
@@ -146,7 +146,7 @@ function TrackContent() {
         className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <div className="grid gap-3 sm:grid-cols-12">
-          <div className="sm:col-span-6">
+          <div className="sm:col-span-4">
             <label className="text-xs font-semibold text-slate-700">Booking Reference</label>
             <input
               type="text"
@@ -157,15 +157,11 @@ function TrackContent() {
               className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-brand-500"
             />
           </div>
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-5">
             <label className="text-xs font-semibold text-slate-700">Phone Number</label>
-            <input
-              type="tel"
-              required
-              placeholder="017XXXXXXXX"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-brand-500"
+            <PhoneInput
+              onChange={setPhone}
+              className="mt-1 rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-brand-500"
             />
           </div>
           <div className="flex items-end sm:col-span-3">
@@ -218,7 +214,7 @@ function TrackContent() {
 
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
               <div>
-                <div className="text-xs text-slate-500">Event Date</div>
+                <div className="text-xs text-slate-500">Event Date (Bangladesh time)</div>
                 <div className="font-semibold text-slate-900">{booking.eventDate}</div>
               </div>
               <div>
@@ -293,7 +289,7 @@ function TrackContent() {
               )}
               {booking.instalments.length > 0 && (
                 <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
-                  <h3 className="mb-2 font-bold text-slate-900">Payment plan</h3>
+                  <h3 className="mb-2 font-bold text-slate-900">Payment plan (Bangladesh time)</h3>
                   {booking.instalments.map((i, n) => (
                     <div key={n} className="flex justify-between gap-3 py-0.5">
                       <span>

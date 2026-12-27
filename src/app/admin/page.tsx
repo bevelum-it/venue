@@ -10,6 +10,7 @@ import {
   LogOut,
   ShieldAlert,
 } from "lucide-react";
+import { dateTimeInDhaka } from "@/lib/pricing";
 
 interface AdminVenue {
   id: string;
@@ -268,7 +269,7 @@ export default function SuperAdminPage() {
                   <strong className="text-slate-900">{log.actorName}</strong> — {log.details}
                 </div>
                 <span className="text-slate-400">
-                  {new Date(log.createdAt).toLocaleString()}
+                  {dateTimeInDhaka(log.createdAt)}
                 </span>
               </div>
             ))}

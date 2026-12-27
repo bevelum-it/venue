@@ -100,6 +100,12 @@ export function dateInDhaka(at: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(at);
 }
 
+/** Date and clock time for people who may be reading from another country. */
+export function dateTimeInDhaka(at: Date | string): string {
+  const text = new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
+  return `${text} (Bangladesh time)`;
+}
+
 /** True only for real calendar dates written as YYYY-MM-DD (rejects 2027-02-31). */
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

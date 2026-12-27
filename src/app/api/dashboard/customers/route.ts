@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, requireVenueRole } from "@/lib/auth";
 import { computeBookingLedger } from "@/lib/ledger";
-import { buildWhatsAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { buildWhatsAppUrl, toIntlPhone } from "@/lib/phone";
 import { todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -68,11 +68,12 @@ export async function POST(req: NextRequest) {
     const session = await requireVenueRole(ALL_VENUE_ROLES);
     const body = await req.json();
     const name = String(body.name || "").trim();
-    const phone = normalizeBdPhone(String(body.phone || ""));
+    const phone = toIntlPhone(String(body.phone || ""));
+    const whatsapp = body.whatsapp ? toIntlPhone(String(body.whatsapp)) : undefined;
 
-    if (!name || !isValidBdPhone(phone)) {
+    if (!name || !phone || whatsapp === null) {
       return NextResponse.json(
-        { error: "Name and valid 11-digit BD mobile number are required." },
+        { error: "Name and a valid mobile number are required. Start numbers from abroad with +, such as +44." },
         { status: 400 }
       );
     }
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
       update: {
         name,
         email: body.email ? String(body.email).trim() : undefined,
-        whatsapp: body.whatsapp ? normalizeBdPhone(String(body.whatsapp)) : undefined,
+        whatsapp,
         address: body.address ? String(body.address).trim() : undefined,
         internalNotes: body.internalNotes ? String(body.internalNotes).trim() : undefined,
       },
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
         venueId: session.venueId,
         name,
         phone,
-        whatsapp: body.whatsapp ? normalizeBdPhone(String(body.whatsapp)) : phone,
+        whatsapp: whatsapp ?? phone,
         email: body.email ? String(body.email).trim() : null,
         address: body.address ? String(body.address).trim() : null,
         internalNotes: body.internalNotes ? String(body.internalNotes).trim() : null,

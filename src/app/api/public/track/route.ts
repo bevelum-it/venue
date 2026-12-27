@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { computeBookingLedger } from "@/lib/ledger";
 import { instalmentSchedule, parseInstalmentPlan, parsePolicy, slotHours } from "@/lib/booking-rules";
 import { dateInDhaka, readBreakdown } from "@/lib/pricing";
-import { buildWhatsAppUrl, normalizeBdPhone } from "@/lib/phone";
+import { buildWhatsAppUrl, toIntlPhone } from "@/lib/phone";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const ref = (searchParams.get("ref") || "").trim().toUpperCase();
     const token = searchParams.get("token") || "";
-    const phone = normalizeBdPhone(searchParams.get("phone") || "");
+    const phone = toIntlPhone(searchParams.get("phone") || "");
 
     if (!ref) {
       return NextResponse.json(

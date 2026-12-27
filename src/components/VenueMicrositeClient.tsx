@@ -19,9 +19,10 @@ import {
 } from "lucide-react";
 import { Navbar } from "./Navbar";
 import { DICT, Lang } from "@/lib/i18n";
-import { buildWhatsAppUrl, formatBdt, safeJsonParse } from "@/lib/phone";
+import { buildWhatsAppUrl, formatBdt, isAbroad, safeJsonParse, toIntlPhone } from "@/lib/phone";
 import { calculateBookingEstimate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { describePolicy, parseCharges, parsePolicy, slotHours, SlotTimes } from "@/lib/booking-rules";
+import { PhoneInput } from "./PhoneInput";
 import { PriceLines } from "./PriceLines";
 
 export interface MicrositeHall extends SlotTimes {
@@ -101,11 +102,6 @@ interface DayAvail {
   tierLabelBn: string;
 }
 
-function getCurrentYearMonth() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
 function shiftMonth(ym: string, delta: number) {
   const [y, m] = ym.split("-").map(Number);
   const d = new Date(Date.UTC(y, m - 1 + delta, 1));
@@ -131,7 +127,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   );
 
   const [selectedHallId, setSelectedHallId] = useState(venue.halls[0]?.id || "");
-  const [month, setMonth] = useState(getCurrentYearMonth());
+  const [month, setMonth] = useState(() => todayInDhaka().slice(0, 7));
   const [days, setDays] = useState<DayAvail[]>([]);
   const [loadingCal, setLoadingCal] = useState(false);
 
@@ -151,6 +147,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [representativeName, setRepresentativeName] = useState("");
+  const [representativePhone, setRepresentativePhone] = useState("");
+  const [videoCallRequested, setVideoCallRequested] = useState(false);
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -196,6 +195,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     selectedDayInfo &&
       ((timeSlot !== "NIGHT" && selectedDayInfo.dayLocked) || (timeSlot !== "DAY" && selectedDayInfo.nightLocked))
   );
+  const intlPhone = toIntlPhone(customerPhone);
+  const fromAbroad = intlPhone !== null && isAbroad(intlPhone);
   const policy = parsePolicy(venue.refundPolicyJson);
   const optionalCharges = parseCharges(selectedHall?.chargesJson).filter((c) => c.optional);
   const hallId = selectedHall?.id;
@@ -285,6 +286,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
           acceptPolicy,
           customerName,
           customerPhone,
+          ...(fromAbroad ? { representativeName, representativePhone } : {}),
+          videoCallRequested,
           notes,
         }),
       });
@@ -713,7 +716,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="text-xs font-medium text-slate-700">Event Date</label>
+                        <label className="text-xs font-medium text-slate-700">{t.eventDateLabel}</label>
                         <input
                           type="date"
                           required
@@ -723,7 +726,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         />
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-slate-700">Time Slot</label>
+                        <label className="text-xs font-medium text-slate-700">{t.timeSlotLabel}</label>
                         <select
                           value={timeSlot}
                           onChange={(e) => setTimeSlot(e.target.value as TimeSlotType)}
@@ -736,7 +739,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                             Night {selectedHall && slotHours(selectedHall, "NIGHT")} {selectedDayInfo?.nightLocked ? "(Booked)" : ""}
                           </option>
                           <option value="FULL_DAY">
-                            Full Day{" "}
+                            Full Day {selectedHall && slotHours(selectedHall, "FULL_DAY")}{" "}
                             {selectedDayInfo?.dayLocked || selectedDayInfo?.nightLocked ? "(Booked)" : ""}
                           </option>
                         </select>
@@ -867,7 +870,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       </div>
                     )}
 
-                    <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">
+                    <div className="space-y-2.5 pt-1">
                       <input
                         type="text"
                         required
@@ -876,15 +879,44 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         onChange={(e) => setCustomerName(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                       />
-                      <input
-                        type="tel"
-                        required
-                        placeholder="017XXXXXXXX"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
+                      <PhoneInput
+                        onChange={setCustomerPhone}
+                        className="rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                       />
                     </div>
+                    {!slotTaken && fromAbroad && (
+                      <fieldset className="grid grid-cols-1 gap-2.5 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+                        <legend className="px-1 text-xs font-semibold text-slate-700">{t.representativeTitle}</legend>
+                        <input
+                          type="text"
+                          required
+                          aria-label={t.representativeName}
+                          placeholder={t.representativeName}
+                          value={representativeName}
+                          onChange={(e) => setRepresentativeName(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
+                        />
+                        <input
+                          type="tel"
+                          required
+                          aria-label={t.representativePhone}
+                          placeholder="017XXXXXXXX"
+                          value={representativePhone}
+                          onChange={(e) => setRepresentativePhone(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
+                        />
+                      </fieldset>
+                    )}
+                    {!slotTaken && (
+                      <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={videoCallRequested}
+                          onChange={(e) => setVideoCallRequested(e.target.checked)}
+                        />
+                        {t.videoCall}
+                      </label>
+                    )}
                     <textarea
                       rows={2}
                       placeholder="Special requirements or preferred call time (optional)"

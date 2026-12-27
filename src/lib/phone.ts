@@ -17,13 +17,41 @@ export function isValidBdPhone(phone: string): boolean {
   return /^01[3-9]\d{8}$/.test(normalized);
 }
 
-export function formatBdPhone(phone: string): string {
-  const n = normalizeBdPhone(phone);
-  if (n.length === 11) {
-    return `${n.slice(0, 5)}-${n.slice(5)}`;
+/** Countries in the customer phone picker. `mobile` checks the number after the country code. */
+export const COUNTRIES = [
+  { code: "880", name: "Bangladesh", example: "017XXXXXXXX", mobile: /^1[3-9]\d{8}$/ },
+  { code: "44", name: "United Kingdom", example: "07XXX XXXXXX", mobile: /^7\d{9}$/ },
+  { code: "1", name: "USA / Canada", example: "XXX XXX XXXX", mobile: /^[2-9]\d{9}$/ },
+  { code: "971", name: "UAE", example: "05X XXX XXXX", mobile: /^5\d{8}$/ },
+  { code: "966", name: "Saudi Arabia", example: "05X XXX XXXX", mobile: /^5\d{8}$/ },
+  { code: "974", name: "Qatar", example: "XXXX XXXX", mobile: /^\d{8}$/ },
+  { code: "965", name: "Kuwait", example: "XXXX XXXX", mobile: /^\d{8}$/ },
+  { code: "968", name: "Oman", example: "XXXX XXXX", mobile: /^\d{8}$/ },
+  { code: "973", name: "Bahrain", example: "XXXX XXXX", mobile: /^\d{8}$/ },
+  { code: "39", name: "Italy", example: "3XX XXX XXXX", mobile: /^3\d{8,9}$/ },
+  { code: "60", name: "Malaysia", example: "01X XXX XXXX", mobile: /^1\d{8,9}$/ },
+  { code: "65", name: "Singapore", example: "XXXX XXXX", mobile: /^[89]\d{7}$/ },
+  { code: "61", name: "Australia", example: "04XX XXX XXX", mobile: /^4\d{8}$/ },
+];
+
+/**
+ * Customer numbers are stored like +447911123456. Without a country code the number is read as Bangladeshi.
+ * Returns null when it is not a usable mobile number.
+ * shortcut: countries outside the list are only checked for length, add them to COUNTRIES when customers use them.
+ */
+export function toIntlPhone(input: string): string | null {
+  const typed = input.replace(/[^\d+]/g, "").replace(/^00/, "+");
+  if (!typed.startsWith("+") || typed.startsWith("+880")) {
+    return isValidBdPhone(typed) ? `+88${normalizeBdPhone(typed)}` : null;
   }
-  return phone;
+  const country = COUNTRIES.find((c) => typed.startsWith(`+${c.code}`));
+  if (!country) return /^\+[1-9]\d{7,14}$/.test(typed) ? typed : null;
+  // People often keep the local first 0: +44 07911...
+  const local = typed.slice(country.code.length + 1).replace(/^0/, "");
+  return country.mobile.test(local) ? `+${country.code}${local}` : null;
 }
+
+export const isAbroad = (intlPhone: string) => !intlPhone.startsWith("+880");
 
 export function buildWhatsAppUrl(phone: string | null | undefined, message: string): string {
   if (!phone) return "";

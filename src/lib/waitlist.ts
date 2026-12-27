@@ -57,7 +57,7 @@ export function waitlistOfferText(entry: {
   hall: { name: string };
   venue: { name: string; slug: string };
 }) {
-  return `Assalamu Alaikum ${entry.name}, ${entry.hall.name} at ${entry.venue.name} is now free on ${entry.eventDate} (${entry.timeSlot}). Please reply within ${OFFER_HOURS} hours to book it: ${getAppUrl()}/v/${entry.venue.slug}`;
+  return `Assalamu Alaikum ${entry.name}, ${entry.hall.name} at ${entry.venue.name} is now free on ${entry.eventDate} (${entry.timeSlot}, Bangladesh time). Please reply within ${OFFER_HOURS} hours to book it: ${getAppUrl()}/v/${entry.venue.slug}`;
 }
 
 /** Offers nobody answered in time go to the next person. */

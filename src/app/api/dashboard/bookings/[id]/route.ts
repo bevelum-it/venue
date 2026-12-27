@@ -60,7 +60,7 @@ export async function PATCH(
     const trackingUrl = `${appUrl}/track?ref=${updated.referenceCode}&token=${updated.trackingToken}`;
     const whatsappCustomerUrl = buildWhatsAppUrl(
       updated.customer.whatsapp || updated.customer.phone,
-      `Assalamu Alaikum ${updated.customer.name},\nYour booking ${updated.referenceCode} at ${updated.venue.name} (${updated.hall.name}) on ${updated.eventDate} (${updated.timeSlot}) is now: ${updated.status}.\nTrack status & receipts: ${trackingUrl}`
+      `Assalamu Alaikum ${updated.customer.name},\nYour booking ${updated.referenceCode} at ${updated.venue.name} (${updated.hall.name}) on ${updated.eventDate} (${updated.timeSlot}, Bangladesh time) is now: ${updated.status}.\nTrack status & receipts: ${trackingUrl}`
     );
 
     if (body.status && ["CONFIRMED", "REJECTED", "ON_HOLD", "CANCELLED"].includes(body.status)) {
