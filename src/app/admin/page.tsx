@@ -85,7 +85,7 @@ export default function SuperAdminPage() {
       body: JSON.stringify({ venueId, ...patch }),
     });
     if (res.ok) {
-      setMsg("Venue updated & recorded in audit log.");
+      setMsg(patch.dataRequestId ? "Request marked handled." : "Venue updated & recorded in audit log.");
       load();
     } else {
       setMsg((await res.json()).error || "Could not save.");

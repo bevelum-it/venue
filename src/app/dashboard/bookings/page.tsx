@@ -212,6 +212,7 @@ export default function DashboardBookingsPage() {
       ...prev,
       eventDate: date,
       timeSlot: slot,
+      consent: false, // the next customer has not agreed yet
       hallId: hallId || filterHall || prev.hallId || halls[0]?.id || "",
     }));
     setShowModal("BOOKING");
