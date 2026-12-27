@@ -54,7 +54,7 @@ export async function createStaffBooking(
     throw new AuthError("Enter a valid advance amount and payment method.", 400);
   }
 
-  let customerId: string;
+  let customerId: Parameters<typeof createBookingWithLock>[0]["customerId"];
   if (isBlockedDate) {
     const phone = toIntlPhone(venue.phone) ?? venue.phone;
     const internalCustomer = await prisma.customer.upsert({
@@ -74,21 +74,23 @@ export async function createStaffBooking(
     if (!customerName || !customerPhone) {
       throw new AuthError("Customer name and a valid mobile number are required. Start numbers from abroad with +, such as +44.", 400);
     }
-    const customer = await prisma.customer.upsert({
-      where: { venueId_phone: { venueId: session.venueId, phone: customerPhone } },
-      update: {
-        name: customerName,
-        email: body.customerEmail ? String(body.customerEmail).trim() : undefined,
-      },
-      create: {
-        venueId: session.venueId,
-        name: customerName,
-        phone: customerPhone,
-        whatsapp: customerPhone,
-        email: body.customerEmail ? String(body.customerEmail).trim() : null,
-      },
-    });
-    customerId = customer.id;
+    customerId = async (tx) => {
+      const customer = await tx.customer.upsert({
+        where: { venueId_phone: { venueId: session.venueId, phone: customerPhone } },
+        update: {
+          name: customerName,
+          email: body.customerEmail ? String(body.customerEmail).trim() : undefined,
+        },
+        create: {
+          venueId: session.venueId,
+          name: customerName,
+          phone: customerPhone,
+          whatsapp: customerPhone,
+          email: body.customerEmail ? String(body.customerEmail).trim() : null,
+        },
+      });
+      return customer.id;
+    };
   }
 
   const addons = {

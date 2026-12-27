@@ -210,7 +210,7 @@ export default function DashboardFinancePage() {
               <tr key={b.id}>
                 <td className="px-4 py-3">
                   <div className="font-mono text-xs font-bold">{b.referenceCode}</div>
-                  <div className="text-xs text-slate-600">{b.customerName} · {b.eventDate}</div>
+                  <div className="text-xs text-slate-600">{b.customerName} · {b.eventDate} (Bangladesh time)</div>
                 </td>
                 <td className="px-4 py-3 font-medium">{formatBdt(b.ledger.totalRentPayable)}</td>
                 <td className="px-4 py-3 text-emerald-700 font-semibold">{formatBdt(b.ledger.rentPaid)}</td>

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { formatBdt } from "@/lib/phone";
 import { PAYMENT_METHOD_LABELS } from "@/lib/ledger";
-import { dateTimeInDhaka } from "@/lib/pricing";
+import { dateTimeInDhaka, todayInDhaka } from "@/lib/pricing";
 
 interface HallOption {
   id: string;
@@ -234,7 +234,7 @@ export default function DashboardBookingsPage() {
     setShowModal("NONE");
     setSuccess(
       isBlockedDate
-        ? `Date blocked (${data.booking.eventDate} ${data.booking.timeSlot}).`
+        ? `Date blocked (${data.booking.eventDate} ${data.booking.timeSlot}, Bangladesh time).`
         : `Booking ${data.booking.referenceCode} created with database lock.`
     );
     setForm((prev) => ({ ...prev, customerName: "", customerPhone: "", notes: "", guestCount: "", advanceAmount: "", customTotalRent: "" }));
@@ -424,7 +424,9 @@ export default function DashboardBookingsPage() {
             </button>
             <button
               type="button"
-              onClick={() => updateStatus(b.id, "REJECTED")}
+              onClick={() => {
+                if (window.confirm(`Reject booking ${b.referenceCode}? This cannot be undone.`)) updateStatus(b.id, "REJECTED");
+              }}
               className="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-200"
             >
               Reject
@@ -705,14 +707,16 @@ export default function DashboardBookingsPage() {
                             title={avail.label}
                           />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => openBookingModalForSlot(cell.iso)}
-                          className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 hover:bg-brand-100"
-                          title={`Add booking on ${cell.iso}`}
-                        >
-                          + Book
-                        </button>
+                        {cell.iso >= todayInDhaka() && (
+                          <button
+                            type="button"
+                            onClick={() => openBookingModalForSlot(cell.iso)}
+                            className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-brand-700 hover:bg-brand-100"
+                            title={`Add booking on ${cell.iso}`}
+                          >
+                            + Book
+                          </button>
+                        )}
                       </div>
 
                       <div className="mt-1.5 space-y-1">
@@ -843,13 +847,15 @@ export default function DashboardBookingsPage() {
                                 </div>
                               </button>
                             ))}
-                            <button
-                              type="button"
-                              onClick={() => openBookingModalForSlot(iso, slot)}
-                              className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 py-1 text-[10px] font-semibold text-slate-500 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
-                            >
-                              <Plus className="h-3 w-3" /> Add
-                            </button>
+                            {iso >= todayInDhaka() && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingModalForSlot(iso, slot)}
+                                className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 py-1 text-[10px] font-semibold text-slate-500 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
+                              >
+                                <Plus className="h-3 w-3" /> Add
+                              </button>
+                            )}
                           </div>
                         </td>
                       );
@@ -920,13 +926,15 @@ export default function DashboardBookingsPage() {
                             <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
                               {slot} Slot
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => openBookingModalForSlot(selectedDay, slot, h.id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100"
-                            >
-                              <Plus className="h-3 w-3" /> Book Slot
-                            </button>
+                            {selectedDay >= todayInDhaka() && (
+                              <button
+                                type="button"
+                                onClick={() => openBookingModalForSlot(selectedDay, slot, h.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100"
+                              >
+                                <Plus className="h-3 w-3" /> Book Slot
+                              </button>
+                            )}
                           </div>
                           {matches.length === 0 ? (
                             <div className="rounded-lg bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
@@ -1011,7 +1019,7 @@ export default function DashboardBookingsPage() {
                   : selectedBooking.customer.name}
               </h3>
               <p className="text-sm text-slate-600">
-                {selectedBooking.hall.name} · {selectedBooking.eventDate} ({selectedBooking.timeSlot}) ·{" "}
+                {selectedBooking.hall.name} · {selectedBooking.eventDate} ({selectedBooking.timeSlot}, Bangladesh time) ·{" "}
                 {selectedBooking.isBlockedDate
                   ? selectedBooking.notes || "Staff block"
                   : `${selectedBooking.eventType} · ${selectedBooking.guestCount} guests · ${selectedBooking.customer.phone}`}
@@ -1063,7 +1071,7 @@ export default function DashboardBookingsPage() {
               <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="text-slate-700">
                   <strong className="text-slate-900">{w.name}</strong> ({w.phone}) wants {w.hall.name}, {w.eventDate}{" "}
-                  {w.timeSlot.replace("_", " ")}
+                  {w.timeSlot.replace("_", " ")} (Bangladesh time)
                 </span>
                 {w.whatsappUrl ? (
                   <a
@@ -1108,7 +1116,7 @@ export default function DashboardBookingsPage() {
                     {b.referenceCode}
                   </div>
                   <div className="inline-flex items-center gap-1 text-xs text-slate-600">
-                    <CalendarDays className="h-3 w-3" /> {b.eventDate} ({b.timeSlot})
+                    <CalendarDays className="h-3 w-3" /> {b.eventDate} ({b.timeSlot}, Bangladesh time)
                   </div>
                 </td>
                 <td className="px-4 py-3">
@@ -1217,6 +1225,7 @@ export default function DashboardBookingsPage() {
                 <option value="NIGHT">Night</option>
                 <option value="FULL_DAY">Full Day</option>
               </select>
+              <p className="col-span-2 text-xs text-slate-500">Date and slot are in Bangladesh time.</p>
             </div>
 
             {showModal === "BOOKING" && (

@@ -255,6 +255,11 @@ async function main() {
   assert.equal(quick.status, 201, quick.text);
   const row = (await call("/api/dashboard/bookings")).json.bookings.find((b: { id: string }) => b.id === quick.json.booking.id);
   assert.deepEqual([row.totalRentPayable, row.ledger.rentPaid, row.ledger.rentDue], [90_000, 30_000, 60_000]);
+  // a refused booking must not add or rename a customer
+  for (const customerPhone of [phone(6), phone(12)]) {
+    assert.equal((await call("/api/dashboard/bookings", { ...desk, customerName: `Refused ${run}`, customerPhone })).status, 409);
+  }
+  assert.equal(await prisma.customer.count({ where: { name: `Refused ${run}` } }), 0);
 
   const text = [
     `${date(3)}, night, Imported One, ${phone(7)}, 10000, 80000`,

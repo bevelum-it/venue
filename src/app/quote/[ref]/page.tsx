@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { dateInDhaka, readBreakdown, todayInDhaka } from "@/lib/pricing";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "কোটেশন | VenueFlow", robots: { index: false } };
+export const metadata: Metadata = { title: "কোটেশন", robots: { index: false } };
 
 const SLOT_BN: Record<string, string> = { DAY: "দিন", NIGHT: "রাত", FULL_DAY: "সারাদিন", CUSTOM: "সারাদিন" };
 
@@ -33,7 +33,7 @@ export default async function QuotePage({
   const policy = parsePolicy(booking.refundPolicyJson);
   const plate = booking.hall.plateCostEstimate;
   const shareUrl = `https://wa.me/?text=${encodeURIComponent(
-    `${booking.venue.nameBn || booking.venue.name} - কোটেশন\nতারিখ: ${booking.eventDate} (${SLOT_BN[booking.timeSlot]})\nমোট ভাড়া: ${formatBdt(booking.totalRentPayable)}\n${getAppUrl()}/quote/${ref}?token=${token}`
+    `${booking.venue.nameBn || booking.venue.name} - কোটেশন\nতারিখ: ${booking.eventDate} (${SLOT_BN[booking.timeSlot]}, বাংলাদেশ সময়)\nমোট ভাড়া: ${formatBdt(booking.totalRentPayable)}\n${getAppUrl()}/quote/${ref}?token=${token}`
   )}`;
 
   return (
@@ -50,7 +50,7 @@ export default async function QuotePage({
             <div className="text-right">
               <div className="font-bold text-brand-800">কোটেশন</div>
               <div className="font-mono text-xs">{booking.referenceCode}</div>
-              {waiting && <div className="mt-1 text-xs">মেয়াদ: {validUntil} পর্যন্ত</div>}
+              {waiting && <div className="mt-1 text-xs">মেয়াদ: {validUntil} পর্যন্ত (বাংলাদেশ সময়)</div>}
             </div>
           </header>
 
@@ -70,7 +70,7 @@ export default async function QuotePage({
             {[
               ["গ্রাহক", booking.customer.name],
               ["হল", booking.hall.nameBn || booking.hall.name],
-              ["তারিখ", booking.eventDate],
+              ["তারিখ (বাংলাদেশ)", booking.eventDate],
               ["সময় (বাংলাদেশ)", `${SLOT_BN[booking.timeSlot]}, ${slotHours(booking.hall, booking.timeSlot)}`],
               ["অতিথি", `${toBanglaDigits(booking.guestCount)} জন`],
             ].map(([label, value]) => (

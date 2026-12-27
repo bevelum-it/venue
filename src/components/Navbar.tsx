@@ -27,7 +27,7 @@ export function Navbar({ lang = "en", onToggleLang }: NavbarProps) {
           </div>
         </Link>
 
-        <nav className="flex items-center gap-2 sm:gap-4">
+        <nav className="flex items-center gap-1 sm:gap-4">
           <Link
             href="/#search"
             className="hidden items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 md:inline-flex"

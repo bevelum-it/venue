@@ -198,7 +198,8 @@ export async function getHallMonthAvailability(
 export interface CreateBookingWithLockInput {
   venueId: string;
   hallId: string;
-  customerId: string;
+  /** A function saves the customer inside the booking's transaction, so a refused booking saves nothing. */
+  customerId: string | ((tx: Prisma.TransactionClient) => Promise<string>);
   packageId?: string | null;
   eventDate: string;
   timeSlot: TimeSlotType;
@@ -270,7 +271,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
         data: {
           venueId: input.venueId,
           hallId: input.hallId,
-          customerId: input.customerId,
+          customerId: typeof input.customerId === "string" ? input.customerId : await input.customerId(tx),
           packageId: input.packageId ?? null,
           referenceCode: generateReferenceCode(),
           trackingToken: generateTrackingToken(),

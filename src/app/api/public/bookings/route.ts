@@ -129,27 +129,26 @@ export async function POST(req: NextRequest) {
     });
 
     // Anyone can type any phone number here, so an existing customer's details are never overwritten.
-    const customer = await prisma.customer.upsert({
-      where: {
-        venueId_phone: {
-          venueId: venue.id,
-          phone: customerPhone,
-        },
-      },
-      update: {},
-      create: {
-        venueId: venue.id,
-        name: customerName,
-        phone: customerPhone,
-        whatsapp: customerWhatsapp,
-        email: customerEmail,
-      },
-    });
+    const customerKey = { venueId_phone: { venueId: venue.id, phone: customerPhone } };
+    const known = await prisma.customer.findUnique({ where: customerKey });
 
     const booking = await createBookingWithLock({
       venueId: venue.id,
       hallId: hall.id,
-      customerId: customer.id,
+      customerId: async (tx) =>
+        (
+          await tx.customer.upsert({
+            where: customerKey,
+            update: {},
+            create: {
+              venueId: venue.id,
+              name: customerName,
+              phone: customerPhone,
+              whatsapp: customerWhatsapp,
+              email: customerEmail,
+            },
+          })
+        ).id,
       packageId: pkg?.id ?? null,
       eventDate,
       timeSlot,
@@ -171,7 +170,7 @@ export async function POST(req: NextRequest) {
       representativePhone,
       videoCallRequested,
       notes:
-        customer.name === customerName
+        !known || known.name === customerName
           ? notes
           : [`Requested by: ${customerName}`, notes].filter(Boolean).join("\n"),
     });

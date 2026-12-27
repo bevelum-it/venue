@@ -171,7 +171,7 @@ export default function DashboardOverviewPage() {
                 <span className="text-slate-700">
                   <strong className="text-slate-900">{r.customerName}</strong> ({r.referenceCode}): {formatBdt(r.amount)},{" "}
                   <span className={r.overdue ? "font-semibold text-rose-700" : ""}>
-                    {r.overdue ? "overdue since" : "due"} {r.dueDate}
+                    {r.overdue ? "overdue since" : "due"} {r.dueDate} (Bangladesh time)
                   </span>
                 </span>
                 <a
@@ -237,7 +237,7 @@ export default function DashboardOverviewPage() {
                     <span className="font-mono text-xs text-slate-400">({b.referenceCode})</span>
                   </div>
                   <div className="text-xs text-slate-500">
-                    {b.hall.name} · {b.eventDate} ({b.timeSlot}) · {b.eventType}
+                    {b.hall.name} · {b.eventDate} ({b.timeSlot}, Bangladesh time) · {b.eventType}
                   </div>
                 </div>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
