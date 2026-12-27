@@ -391,7 +391,7 @@ export default function DashboardHallsPage() {
             <div>
               <div className="text-xs font-bold text-slate-800">Venue Cover Image</div>
               <div className="text-[11px] text-slate-500">
-                Displayed on search cards and your public microsite hero banner. (JPG, PNG, WEBP up to 5 MB local / 2 MB serverless)
+                Displayed on search cards and your public microsite hero banner. (JPG, PNG, WEBP up to 4 MB)
               </div>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800">

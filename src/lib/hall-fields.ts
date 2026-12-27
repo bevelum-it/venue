@@ -25,13 +25,13 @@ type HallFieldKey =
   | (typeof HALL_OPTIONAL_FIELDS)[number]["key"];
 export type HallNumbers = Record<HallFieldKey, number>;
 
-const MAX_INT = 2_147_483_647; // PostgreSQL integer column limit
+export const MAX_INT = 2_147_483_647; // PostgreSQL integer column limit
 
-export function readHallNumbers(
-  body: Record<string, unknown>
-): { values: HallNumbers } | { error: string } {
-  const values = {} as HallNumbers;
-  for (const { key, label } of [...HALL_REQUIRED_FIELDS, ...HALL_OPTIONAL_FIELDS]) {
+const ALL_FIELDS = [...HALL_REQUIRED_FIELDS, ...HALL_OPTIONAL_FIELDS];
+
+function readFields(body: Record<string, unknown>, fields: typeof ALL_FIELDS) {
+  const values: Partial<HallNumbers> = {};
+  for (const { key, label } of fields) {
     const required = HALL_REQUIRED_FIELDS.some((f) => f.key === key);
     const isPercent = key.endsWith("Percent");
     const raw = String(body[key] ?? "").trim();
@@ -48,3 +48,11 @@ export function readHallNumbers(
   }
   return { values };
 }
+
+/** For a new hall: every required number must be there. */
+export const readHallNumbers = (body: Record<string, unknown>) =>
+  readFields(body, ALL_FIELDS) as { values: HallNumbers } | { error: string };
+
+/** For a change: checks only the numbers that were sent, so the others stay as they are. */
+export const readSentHallNumbers = (body: Record<string, unknown>) =>
+  readFields(body, ALL_FIELDS.filter(({ key }) => body[key] !== undefined));

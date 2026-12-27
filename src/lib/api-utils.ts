@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { sendErrorAlert } from "./alerts";
 import { AuthError } from "./auth";
 import { BookingConflictError, PriceChangeError } from "./booking-engine";
 import { RuleError } from "./booking-rules";
@@ -29,6 +30,7 @@ export function handleApiError(err: unknown) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
   console.error("[API Error]", err);
+  after(() => sendErrorAlert(err, "the API")); // sent after the reply, so the user does not wait
   return NextResponse.json(
     { error: "Something went wrong. Please try again." },
     { status: 500 }

@@ -15,7 +15,9 @@
     "db:migrate": "prisma migrate deploy",
     "account:set": "tsx scripts/set-account.ts",
     "verify:security": "tsx scripts/verify-security.ts",
-    "verify:booking": "tsx scripts/verify-booking-money.ts"
+    "verify:booking": "tsx scripts/verify-booking-money.ts",
+    "verify:ops": "tsx scripts/verify-ops.ts",
+    "verify:backup": "tsx scripts/verify-backup.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

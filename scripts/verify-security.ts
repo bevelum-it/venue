@@ -159,7 +159,12 @@ async function main() {
   assert.equal((await patch({ basePriceDay: "" })).status, 400);
   const patched = (await patch({ weekendSurchargePercent: 12.5 })).json.hall;
   assert.deepEqual([patched.weekendSurchargePercent, patched.basePriceDay], [12.5, 41000]);
-  assert.equal((await call("/api/dashboard/packages", { name: "Test Package" }, registered.cookie)).status, 400);
+  await prisma.hall.update({ where: { id: newHall.id }, data: { basePriceDay: 0 } });
+  assert.equal((await patch({ images: [] })).status, 200, "an old hall with a 0 rent can still be changed");
+  for (const price of [undefined, 1e12]) {
+    assert.equal((await call("/api/dashboard/packages", { name: "Test Package", price }, registered.cookie)).status, 400);
+  }
+  assert.equal((await call("/api/dashboard/upload", { not: "a file" }, registered.cookie)).status, 400);
   pass("No capacity, rent or surcharge is saved unless the owner typed it");
 
   // --- money

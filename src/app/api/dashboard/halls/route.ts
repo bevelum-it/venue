@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
 import { parseCharges, RuleError, slotTimesProblem } from "@/lib/booking-rules";
-import { readHallNumbers } from "@/lib/hall-fields";
+import { readHallNumbers, readSentHallNumbers } from "@/lib/hall-fields";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -87,7 +87,7 @@ export async function PATCH(req: NextRequest) {
     };
     const problem = slotTimesProblem(slotTimes);
     if (problem) throw new RuleError(problem);
-    const hallNumbers = readHallNumbers({ ...existing, ...body });
+    const hallNumbers = readSentHallNumbers(body);
     if ("error" in hallNumbers) {
       return NextResponse.json({ error: hallNumbers.error }, { status: 400 });
     }

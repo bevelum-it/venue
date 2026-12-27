@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
+import { MAX_INT } from "@/lib/hall-fields";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -27,9 +28,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Package name is required." }, { status: 400 });
     }
 
-    const price = Math.round(Number(body.price));
-    if (!(price > 0)) {
+    const toAmount = (value: unknown) => Math.max(0, Math.round(Number(value)) || 0);
+    const amounts = {
+      price: toAmount(body.price),
+      outsideCateringCharge: toAmount(body.outsideCateringCharge),
+      lightingCharge: toAmount(body.lightingCharge),
+      decorationCharge: toAmount(body.decorationCharge),
+    };
+    if (!amounts.price) {
       return NextResponse.json({ error: "Package price is required." }, { status: 400 });
+    }
+    if (Math.max(...Object.values(amounts)) > MAX_INT) {
+      return NextResponse.json({ error: "This amount is too large." }, { status: 400 });
     }
 
     if (body.hallId) {
@@ -56,10 +66,7 @@ export async function POST(req: NextRequest) {
         nameBn: body.nameBn ? String(body.nameBn).trim() : null,
         eventType: String(body.eventType || "WEDDING"),
         slotType: String(body.slotType || "NIGHT"),
-        price,
-        outsideCateringCharge: Math.max(0, Number(body.outsideCateringCharge) || 0),
-        lightingCharge: Math.max(0, Number(body.lightingCharge) || 0),
-        decorationCharge: Math.max(0, Number(body.decorationCharge) || 0),
+        ...amounts,
         inclusionsJson: JSON.stringify(inclusions),
         isPublic: body.isPublic !== false,
       },
