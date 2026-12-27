@@ -5,6 +5,7 @@ import { calculateBookingEstimate, isCalendarDate, TimeSlotType, todayInDhaka } 
 import { createBookingWithLock } from "@/lib/booking-engine";
 import { hallMaxGuests } from "@/lib/booking-rules";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { MAX_INT, wholeNumber } from "@/lib/hall-fields";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     const eventDate = String(body.eventDate || "").trim();
     const timeSlot = (body.timeSlot || "NIGHT") as TimeSlotType;
     const eventType = String(body.eventType || "WEDDING").trim().slice(0, 30);
-    const guestCount = Math.max(20, Math.round(Number(body.guestCount)) || 300);
+    const guestCount = wholeNumber(body.guestCount, "Guests", 1, MAX_INT, 300);
 
     const customerName = String(body.customerName || "").trim().slice(0, 100);
     const customerPhone = toIntlPhone(String(body.customerPhone || ""));

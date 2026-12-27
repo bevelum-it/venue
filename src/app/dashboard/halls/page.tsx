@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ImagePlus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
-import { HallBookingSettings, HallSettings, VenueRules, VenueRuleSettings } from "@/components/BookingSettings";
+import { HallBookingSettings, HallFactsForm, HallSettings, VenueRules, VenueRuleSettings } from "@/components/BookingSettings";
 import { HALL_OPTIONAL_FIELDS, HALL_REQUIRED_FIELDS, HallNumbers } from "@/lib/hall-fields";
 import { formatBdt, safeJsonParse } from "@/lib/phone";
 
@@ -580,6 +580,7 @@ export default function DashboardHallsPage() {
                   </button>
                 </div>
                 <HallBookingSettings hall={h} />
+                <HallFactsForm hall={h} />
               </div>
             );
           })}

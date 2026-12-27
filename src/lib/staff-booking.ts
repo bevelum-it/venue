@@ -2,6 +2,7 @@ import { AuthError, SessionPayload } from "./auth";
 import { createBookingWithLock } from "./booking-engine";
 import { hallMaxGuests } from "./booking-rules";
 import { PAYMENT_METHOD_LABELS } from "./ledger";
+import { MAX_INT, wholeNumber } from "./hall-fields";
 import { toIntlPhone } from "./phone";
 import {
   calculateBookingEstimate,
@@ -44,7 +45,7 @@ export async function createStaffBooking(
   }
 
   const maxGuests = hallMaxGuests(hall);
-  const guestCount = Math.max(10, Math.round(Number(body.guestCount)) || Math.min(300, maxGuests));
+  const guestCount = wholeNumber(body.guestCount, "Guests", 1, MAX_INT, Math.min(300, maxGuests));
   if (!isBlockedDate && guestCount > maxGuests) {
     throw new AuthError(`This hall holds up to ${maxGuests} guests.`, 400);
   }
@@ -114,14 +115,16 @@ export async function createStaffBooking(
     body.customTotalRent !== undefined && body.customTotalRent !== ""
       ? Math.round(Number(body.customTotalRent))
       : null;
-  if (customTotal !== null && !(customTotal >= 0)) throw new AuthError("Enter a valid total rent.", 400);
+  if (customTotal !== null && !(customTotal >= 0 && customTotal <= MAX_INT)) throw new AuthError("Enter a valid total rent.", 400);
 
   const breakdown = customTotal === null ? estimate.breakdown : withAgreedTotal(estimate.breakdown, customTotal);
   if (!isBlockedDate && advanceAmount > breakdown.total) {
     throw new AuthError(`The advance is more than the total rent (৳${breakdown.total}).`, 400);
   }
 
-  const holdHours = Math.max(1, Number(body.holdHours) || hall.holdHours);
+  if (breakdown.total > MAX_INT) throw new AuthError("The total is too large. Check the extra hours.", 400);
+
+  const holdHours = wholeNumber(body.holdHours, "Hold hours", 1, 720, hall.holdHours);
 
   const booking = await createBookingWithLock({
     venueId: session.venueId,

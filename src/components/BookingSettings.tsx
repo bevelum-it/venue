@@ -11,6 +11,7 @@ import {
   RefundPolicy,
   SlotTimes,
 } from "@/lib/booking-rules";
+import { checkedOn, HALL_FACTS, parseFacts } from "@/lib/hall-facts";
 
 const input = "mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm";
 const label = "text-xs font-medium text-slate-700";
@@ -29,6 +30,7 @@ function useSave(url: string) {
       });
       const data = await res.json();
       setState({ saving: false, error: res.ok ? "" : data.error || "Could not save.", saved: res.ok });
+      return res.ok ? data : null;
     } catch {
       setState({ saving: false, error: "Network error. Please try again.", saved: false });
     }
@@ -55,6 +57,65 @@ export interface HallSettings extends SlotTimes {
   holdHours: number;
   plateCostEstimate: number | null;
   chargesJson: string;
+  factsJson: string;
+  verifiedJson: string;
+}
+
+export function HallFactsForm({ hall }: { hall: HallSettings }) {
+  const { save, saving, status } = useSave("/api/dashboard/halls");
+  const [facts, setFacts] = useState(() => parseFacts(hall.factsJson));
+  const [server, setServer] = useState(hall);
+  const saved = parseFacts(server.factsJson);
+  const dates = parseFacts(server.verifiedJson);
+
+  return (
+    <details className="rounded-xl border border-slate-200 bg-white p-3">
+      <summary className="cursor-pointer text-xs font-semibold text-brand-800">Hall details for families</summary>
+      <form
+        className="mt-3 space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const data = await save({ id: hall.id, facts });
+          if (data) setServer(data.hall);
+        }}
+      >
+        <p className="text-xs text-slate-500">VenueFlow checks these answers. Changing one removes its verification.</p>
+        {HALL_FACTS.map((f) => {
+          const set = (value: string) => setFacts((all) => ({ ...all, [f.key]: value }));
+          return (
+            <label key={f.key} className={`block ${label}`}>
+              {f.label}
+              {f.type === "yesno" ? (
+                <select className={input} value={facts[f.key] ?? ""} onChange={(e) => set(e.target.value)}>
+                  <option value="">Not stated</option>
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                </select>
+              ) : (
+                <input
+                  className={input}
+                  type={f.type === "count" ? "number" : "text"}
+                  min={0}
+                  maxLength={200}
+                  value={facts[f.key] ?? ""}
+                  onChange={(e) => set(e.target.value)}
+                />
+              )}
+              {dates[f.key] && (facts[f.key] ?? "") === saved[f.key] && (
+                <span className="text-emerald-700">Verified {checkedOn(dates[f.key])}</span>
+              )}
+            </label>
+          );
+        })}
+        <div className="flex items-center gap-3">
+          <button type="submit" disabled={saving} className={saveBtn}>
+            {saving ? "Saving..." : "Save details"}
+          </button>
+          {status}
+        </div>
+      </form>
+    </details>
+  );
 }
 
 export function HallBookingSettings({ hall }: { hall: HallSettings }) {

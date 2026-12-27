@@ -71,7 +71,8 @@ export default async function ReceiptPage({
   const ledger = computeBookingLedger(
     payment.booking.totalRentPayable,
     payment.booking.securityDepositRequired,
-    payment.booking.payments
+    payment.booking.payments,
+    payment.booking.status
   );
 
   const appUrl = getAppUrl();

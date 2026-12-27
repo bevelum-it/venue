@@ -24,6 +24,7 @@ import { calculateBookingEstimate, TimeSlotType, todayInDhaka } from "@/lib/pric
 import { describePolicy, parseCharges, parsePolicy, slotHours, SlotTimes } from "@/lib/booking-rules";
 import { PhoneInput } from "./PhoneInput";
 import { PriceLines } from "./PriceLines";
+import { checkedOn, HALL_FACTS, parseFacts, visibleTags } from "@/lib/hall-facts";
 
 export interface MicrositeHall extends SlotTimes {
   id: string;
@@ -36,6 +37,8 @@ export interface MicrositeHall extends SlotTimes {
   capacitySeminar: number;
   sizeSqFt: number;
   facilitiesJson: string;
+  factsJson: string;
+  verifiedJson: string;
   basePriceDay: number;
   basePriceNight: number;
   basePriceFullDay: number;
@@ -69,6 +72,8 @@ export interface MicrositeVenue {
   name: string;
   nameBn: string | null;
   slug: string;
+  verifiedAt: Date | null;
+  tradeLicenceCheckedAt: Date | null;
   city: string;
   area: string;
   address: string;
@@ -120,6 +125,7 @@ function formatMonthLabel(ym: string) {
 export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const [lang, setLang] = useState<Lang>("en");
   const t = DICT[lang];
+  const L = (en: string, bn: string) => (lang === "bn" ? bn : en);
 
   const gallery = useMemo(
     () => safeJsonParse<string[]>(venue.galleryJson, venue.coverImageUrl ? [venue.coverImageUrl] : []),
@@ -336,7 +342,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-600/90 px-3 py-1 text-xs font-semibold text-white">
                   <BadgeCheck className="h-3.5 w-3.5" />
                   {t.verifiedBadge}
+                  {venue.verifiedAt && ` · ${checkedOn(venue.verifiedAt, lang)}`}
                 </span>
+                <p className="mt-1 text-xs text-slate-200">
+                  {lang === "bn" ? "ট্রেড লাইসেন্স: " : "Trade licence: "}
+                  {venue.tradeLicenceCheckedAt
+                    ? `${lang === "bn" ? "ভেরিফায়েড" : "Verified"} ${checkedOn(venue.tradeLicenceCheckedAt, lang)}`
+                    : lang === "bn" ? "যাচাই হয়নি" : "Not verified"}
+                </p>
                 <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
                   {lang === "bn" && venue.nameBn ? venue.nameBn : venue.name}
                 </h1>
@@ -417,7 +430,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
               </h2>
               {venue.halls.map((hall) => {
                 const imgs = safeJsonParse<string[]>(hall.imagesJson, []);
-                const facs = safeJsonParse<string[]>(hall.facilitiesJson, []);
+                const facts = parseFacts(hall.factsJson);
+                const facs = visibleTags(safeJsonParse<string[]>(hall.facilitiesJson, []), facts);
+                const dates = parseFacts(hall.verifiedJson);
                 const isSelected = hall.id === selectedHallId;
                 return (
                   <div
@@ -447,12 +462,12 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                               {lang === "bn" && hall.nameBn ? hall.nameBn : hall.name}
                             </h3>
                             {hall.sizeSqFt > 0 && (
-                              <p className="text-xs text-slate-500">{hall.sizeSqFt.toLocaleString()} sq ft</p>
+                              <p className="text-xs text-slate-500">{hall.sizeSqFt.toLocaleString()} {L("sq ft", "বর্গফুট")}</p>
                             )}
                           </div>
                           {isSelected && (
                             <span className="rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
-                              Selected
+                              {L("Selected", "বাছাই করা")}
                             </span>
                           )}
                         </div>
@@ -465,7 +480,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                               <Users className="h-3.5 w-3.5 text-brand-600" />
                               {hall.capacityDining}
                             </div>
-                            <div className="text-[11px] text-slate-500">{t.diningCap} (Seated)</div>
+                            <div className="text-[11px] text-slate-500">{t.diningCap} {L("(Seated)", "(বসে)")}</div>
                           </div>
                           <div className="border-x border-slate-200">
                             <div className="text-sm font-bold text-slate-900">{hall.capacityWaiting}</div>
@@ -479,19 +494,40 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                         {venue.priceVisibility === "EXACT" && (
                           <div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-700">
-                            <span>Day: <strong>{formatBdt(hall.basePriceDay)}</strong></span>
-                            <span>Night: <strong>{formatBdt(hall.basePriceNight)}</strong></span>
-                            <span>Full Day: <strong>{formatBdt(hall.basePriceFullDay)}</strong></span>
+                            <span>{L("Day", "দিন")}: <strong>{formatBdt(hall.basePriceDay)}</strong></span>
+                            <span>{L("Night", "রাত")}: <strong>{formatBdt(hall.basePriceNight)}</strong></span>
+                            <span>{L("Full Day", "সারাদিন")}: <strong>{formatBdt(hall.basePriceFullDay)}</strong></span>
                           </div>
                         )}
                         {venue.priceVisibility === "STARTING_FROM" && (
                           <p className="mt-3 text-xs text-slate-700">
-                            Starting from <strong>{formatBdt(Math.min(hall.basePriceDay, hall.basePriceNight))}</strong>
+                            {L("Starting from", "শুরু")} <strong>{formatBdt(Math.min(hall.basePriceDay, hall.basePriceNight))}</strong>
                           </p>
                         )}
                         {venue.priceVisibility === "QUOTE_ON_REQUEST" && (
                           <p className="mt-3 text-xs font-medium text-amber-700">{t.quoteOnRequest}</p>
                         )}
+
+                        <dl className="mt-3 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+                          {HALL_FACTS.map((f) => {
+                            const value = facts[f.key];
+                            const shown =
+                              value === "yes" ? (lang === "bn" ? "আছে" : "Yes")
+                              : value === "no" ? (lang === "bn" ? "নেই" : "No")
+                              : value || (lang === "bn" ? "জানানো হয়নি" : "Not stated");
+                            return (
+                              <div key={f.key} className="border-b border-slate-100 pb-1">
+                                <dt className="inline text-slate-500">{lang === "bn" ? f.labelBn : f.label}: </dt>
+                                <dd className="inline font-semibold text-slate-800">{shown}</dd>
+                                <dd className={dates[f.key] ? "text-emerald-700" : "text-slate-500"}>
+                                  {dates[f.key]
+                                    ? `✓ ${lang === "bn" ? "ভেরিফায়েড" : "Verified"} ${checkedOn(dates[f.key], lang)}`
+                                    : lang === "bn" ? "যাচাই হয়নি" : "Not verified"}
+                                </dd>
+                              </div>
+                            );
+                          })}
+                        </dl>
 
                         <div className="mt-3 flex flex-wrap gap-1.5">
                           {facs.map((f) => (
@@ -672,10 +708,10 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                   <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
                     <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" />
                     <h3 className="mt-2 text-lg font-bold text-emerald-900">
-                      Booking Request Submitted!
+                      {L("Booking Request Submitted!", "বুকিং রিকোয়েস্ট পাঠানো হয়েছে!")}
                     </h3>
                     <p className="mt-1 text-xs text-emerald-800">
-                      Your unique tracking reference:
+                      {L("Your unique tracking reference:", "আপনার ট্র্যাকিং নম্বর:")}
                     </p>
                     <div className="mt-2 inline-block rounded-lg bg-white px-4 py-2 font-mono text-lg font-bold text-slate-900 shadow-sm">
                       {confirmedResult.referenceCode}
@@ -688,7 +724,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
                       >
                         <MessageCircle className="h-4 w-4" />
-                        Notify Venue on WhatsApp
+                        {L("Notify Venue on WhatsApp", "হোয়াটসঅ্যাপে হলকে জানান")}
                       </a>
                       {confirmedResult.quoteUrl && (
                         <Link
@@ -702,7 +738,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         href={confirmedResult.trackingUrl}
                         className="inline-flex items-center justify-center rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
                       >
-                        Track Booking Status
+                        {L("Track Booking Status", "বুকিংয়ের অবস্থা দেখুন")}
                       </Link>
                     </div>
                   </div>
@@ -733,14 +769,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >
                           <option value="DAY">
-                            Day {selectedHall && slotHours(selectedHall, "DAY")} {selectedDayInfo?.dayLocked ? "(Booked)" : ""}
+                            {L("Day", "দিন")} {selectedHall && slotHours(selectedHall, "DAY")} {selectedDayInfo?.dayLocked ? L("(Booked)", "(বুকড)") : ""}
                           </option>
                           <option value="NIGHT">
-                            Night {selectedHall && slotHours(selectedHall, "NIGHT")} {selectedDayInfo?.nightLocked ? "(Booked)" : ""}
+                            {L("Night", "রাত")} {selectedHall && slotHours(selectedHall, "NIGHT")} {selectedDayInfo?.nightLocked ? L("(Booked)", "(বুকড)") : ""}
                           </option>
                           <option value="FULL_DAY">
-                            Full Day {selectedHall && slotHours(selectedHall, "FULL_DAY")}{" "}
-                            {selectedDayInfo?.dayLocked || selectedDayInfo?.nightLocked ? "(Booked)" : ""}
+                            {L("Full Day", "সারাদিন")} {selectedHall && slotHours(selectedHall, "FULL_DAY")}{" "}
+                            {selectedDayInfo?.dayLocked || selectedDayInfo?.nightLocked ? L("(Booked)", "(বুকড)") : ""}
                           </option>
                         </select>
                       </div>
@@ -748,22 +784,22 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
-                        <label className="text-xs font-medium text-slate-700">Event Type</label>
+                        <label className="text-xs font-medium text-slate-700">{L("Event Type", "অনুষ্ঠানের ধরন")}</label>
                         <select
                           value={eventType}
                           onChange={(e) => setEventType(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >
-                          <option value="WEDDING">Wedding / Biye</option>
-                          <option value="RECEPTION">Walima / Reception</option>
-                          <option value="HOLUD">Gaye Holud</option>
-                          <option value="CORPORATE">Corporate Event</option>
-                          <option value="SEMINAR">Seminar / Conference</option>
-                          <option value="BIRTHDAY">Birthday / Anniversary</option>
+                          <option value="WEDDING">{L("Wedding / Biye", "বিয়ে")}</option>
+                          <option value="RECEPTION">{L("Walima / Reception", "ওয়ালিমা / রিসেপশন")}</option>
+                          <option value="HOLUD">{L("Gaye Holud", "গায়ে হলুদ")}</option>
+                          <option value="CORPORATE">{L("Corporate Event", "কর্পোরেট অনুষ্ঠান")}</option>
+                          <option value="SEMINAR">{L("Seminar / Conference", "সেমিনার / সম্মেলন")}</option>
+                          <option value="BIRTHDAY">{L("Birthday / Anniversary", "জন্মদিন / বার্ষিকী")}</option>
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs font-medium text-slate-700">Est. Guests</label>
+                        <label className="text-xs font-medium text-slate-700">{L("Est. Guests", "আনুমানিক অতিথি")}</label>
                         <input
                           type="number"
                           min={20}
@@ -780,13 +816,13 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                     {hallPackages.length > 0 && (
                       <div>
-                        <label className="text-xs font-medium text-slate-700">Optional Package</label>
+                        <label className="text-xs font-medium text-slate-700">{L("Optional Package", "ঐচ্ছিক প্যাকেজ")}</label>
                         <select
                           value={selectedPkg?.id ?? ""}
                           onChange={(e) => setSelectedPackageId(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >
-                          <option value="">Base Hall Rent Only</option>
+                          <option value="">{L("Base Hall Rent Only", "শুধু হল ভাড়া")}</option>
                           {hallPackages.map((p) => (
                             <option key={p.id} value={p.id}>
                               {p.name}
@@ -797,14 +833,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     )}
 
                     <div className="space-y-1.5 rounded-xl bg-slate-50 p-3 text-xs">
-                      <div className="font-semibold text-slate-700">Optional Add-ons</div>
+                      <div className="font-semibold text-slate-700">{L("Optional Add-ons", "অতিরিক্ত সেবা")}</div>
                       <label className="flex items-center gap-2">
                         <input
                           type="checkbox"
                           checked={includeOutsideCatering}
                           onChange={(e) => setIncludeOutsideCatering(e.target.checked)}
                         />
-                        Outside catering fee ({formatBdt(selectedPkg?.outsideCateringCharge || 20000)})
+                        {L("Outside catering fee", "বাইরের ক্যাটারিং ফি")} ({formatBdt(selectedPkg?.outsideCateringCharge || 20000)})
                       </label>
                       <label className="flex items-center gap-2">
                         <input
@@ -812,7 +848,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           checked={includeLighting}
                           onChange={(e) => setIncludeLighting(e.target.checked)}
                         />
-                        Additional lighting setup ({formatBdt(selectedPkg?.lightingCharge || 15000)})
+                        {L("Additional lighting setup", "অতিরিক্ত আলোকসজ্জা")} ({formatBdt(selectedPkg?.lightingCharge || 15000)})
                       </label>
                       <label className="flex items-center gap-2">
                         <input
@@ -820,7 +856,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           checked={includeDecoration}
                           onChange={(e) => setIncludeDecoration(e.target.checked)}
                         />
-                        Stage decoration add-on ({formatBdt(selectedPkg?.decorationCharge || 25000)})
+                        {L("Stage decoration add-on", "স্টেজ সাজসজ্জা")} ({formatBdt(selectedPkg?.decorationCharge || 25000)})
                       </label>
                       {optionalCharges.map((c) => (
                         <label key={c.id} className="flex items-center gap-2">
@@ -838,7 +874,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       ))}
                       {!!selectedHall?.acExtraHourRate && (
                         <div className="flex items-center justify-between pt-1">
-                          <span>Extra AC hours ({formatBdt(selectedHall.acExtraHourRate)}/hr)</span>
+                          <span>{L("Extra AC hours", "অতিরিক্ত এসি ঘণ্টা")} ({formatBdt(selectedHall.acExtraHourRate)}/{L("hr", "ঘণ্টা")})</span>
                           <input
                             type="number"
                             min={0}
@@ -874,7 +910,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       <input
                         type="text"
                         required
-                        placeholder="Your full name"
+                        placeholder={L("Your full name", "আপনার পুরো নাম")}
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
@@ -919,7 +955,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     )}
                     <textarea
                       rows={2}
-                      placeholder="Special requirements or preferred call time (optional)"
+                      placeholder={L("Special requirements or preferred call time (optional)", "বিশেষ চাহিদা বা কল করার সময় (ঐচ্ছিক)")}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
@@ -978,7 +1014,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       className="w-full rounded-xl bg-brand-700 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
                     >
                       {submitting
-                        ? "Submitting..."
+                        ? L("Submitting...", "পাঠানো হচ্ছে...")
                         : slotTaken
                           ? lang === "bn"
                             ? "অপেক্ষার তালিকায় যোগ দিন"

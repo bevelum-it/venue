@@ -54,6 +54,8 @@ export default async function VenueMicrositePage({
       name: true,
       nameBn: true,
       slug: true,
+      verifiedAt: true,
+      tradeLicenceCheckedAt: true,
       city: true,
       area: true,
       address: true,

@@ -1,3 +1,4 @@
+import { parseFacts, visibleTags } from "@/lib/hall-facts";
 import { prisma } from "@/lib/prisma";
 import { safeJsonParse } from "@/lib/phone";
 import { DiscoveryClient, PublicVenueSummary } from "@/components/DiscoveryClient";
@@ -23,7 +24,7 @@ export default async function HomePage() {
     const maxWaiting =
       v.halls.length > 0 ? Math.max(...v.halls.map((h) => h.capacityWaiting)) : 0;
     const allFacilities = Array.from(
-      new Set(v.halls.flatMap((h) => safeJsonParse<string[]>(h.facilitiesJson, [])))
+      new Set(v.halls.flatMap((h) => visibleTags(safeJsonParse<string[]>(h.facilitiesJson, []), parseFacts(h.factsJson))))
     ).slice(0, 6);
 
     return {
@@ -31,6 +32,7 @@ export default async function HomePage() {
       name: v.name,
       nameBn: v.nameBn,
       slug: v.slug,
+      verifiedAt: v.verifiedAt?.toISOString() ?? null,
       city: v.city,
       area: v.area,
       address: v.address,

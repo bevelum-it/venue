@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
-import { normalizeBdPhone } from "@/lib/phone";
+import { isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { MAX_INT, wholeNumber } from "@/lib/hall-fields";
 import { parseInstalmentPlan, parsePolicy } from "@/lib/booking-rules";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -32,7 +33,7 @@ export async function PATCH(req: NextRequest) {
     if (body.description !== undefined) data.description = String(body.description).trim();
     if (body.descriptionBn !== undefined)
       data.descriptionBn = body.descriptionBn ? String(body.descriptionBn).trim() : null;
-    if (body.coverImageUrl !== undefined) data.coverImageUrl = String(body.coverImageUrl).trim();
+    if (body.coverImageUrl !== undefined) data.coverImageUrl = String(body.coverImageUrl ?? "").trim() || null;
     if (body.galleryJson !== undefined) data.galleryJson = String(body.galleryJson);
     if (body.operatingHours !== undefined) data.operatingHours = String(body.operatingHours).trim();
     if (
@@ -43,7 +44,7 @@ export async function PATCH(req: NextRequest) {
     }
     if (body.vatPercent !== undefined) data.vatPercent = Math.max(0, Math.min(30, Number(body.vatPercent) || 0));
     if (body.defaultSecurityDeposit !== undefined) {
-      data.defaultSecurityDeposit = Math.max(0, Math.round(Number(body.defaultSecurityDeposit) || 0));
+      data.defaultSecurityDeposit = wholeNumber(body.defaultSecurityDeposit, "Security deposit", 0, MAX_INT, 0);
     }
     if (body.pricesIncludeVat !== undefined) data.pricesIncludeVat = body.pricesIncludeVat === true;
     if (body.quoteValidDays !== undefined) {
@@ -57,8 +58,30 @@ export async function PATCH(req: NextRequest) {
       data.instalmentPlanJson = JSON.stringify(parseInstalmentPlan(body.instalmentPlanJson));
     }
     if (body.specialDatesJson !== undefined) data.specialDatesJson = String(body.specialDatesJson);
-    if (body.kycTradeLicense !== undefined) data.kycTradeLicense = String(body.kycTradeLicense).trim();
-    if (body.kycTinNumber !== undefined) data.kycTinNumber = String(body.kycTinNumber).trim();
+    // The form sends back empty fields as null; they must not be saved as the word "null".
+    if (body.kycTradeLicense !== undefined) data.kycTradeLicense = String(body.kycTradeLicense ?? "").trim() || null;
+    if (body.kycTinNumber !== undefined) data.kycTinNumber = String(body.kycTinNumber ?? "").trim() || null;
+
+    const current = await prisma.venue.findUniqueOrThrow({ where: { id: session.venueId } });
+    for (const key of ["name", "area", "city", "address", "phone"] as const) {
+      if (data[key] === "") {
+        return NextResponse.json({ error: `Venue ${key} is required.` }, { status: 400 });
+      }
+    }
+    // Only a changed number is checked, so an old one does not block other settings.
+    for (const key of ["phone", "whatsapp"] as const) {
+      const typed = String(body[key] ?? "").trim();
+      if (typed && typed !== current[key] && !isValidBdPhone(typed)) {
+        return NextResponse.json({ error: `Enter a valid Bangladeshi mobile number for ${key}.` }, { status: 400 });
+      }
+    }
+
+    if (data.kycTradeLicense !== undefined) {
+      if (current.kycTradeLicense !== data.kycTradeLicense) {
+        data.tradeLicenceCheckedAt = null;
+        data.tradeLicenceCheckedBy = null;
+      }
+    }
 
     const updated = await prisma.venue.update({
       where: { id: session.venueId },

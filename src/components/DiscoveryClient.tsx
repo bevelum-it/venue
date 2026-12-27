@@ -19,12 +19,14 @@ import {
 import { Navbar } from "./Navbar";
 import { DICT, Lang } from "@/lib/i18n";
 import { formatBdt } from "@/lib/phone";
+import { checkedOn } from "@/lib/hall-facts";
 
 export interface PublicVenueSummary {
   id: string;
   name: string;
   nameBn: string | null;
   slug: string;
+  verifiedAt: string | null;
   city: string;
   area: string;
   address: string;
@@ -245,6 +247,7 @@ export function DiscoveryClient({
                     <span className="inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-brand-800 shadow">
                       <BadgeCheck className="h-3.5 w-3.5 text-brand-600" />
                       {t.verifiedBadge}
+                      {v.verifiedAt && ` · ${checkedOn(v.verifiedAt, lang)}`}
                     </span>
                     {v.dateStatus && (
                       <span

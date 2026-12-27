@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
 import { parseCharges, RuleError, slotTimesProblem } from "@/lib/booking-rules";
 import { readHallNumbers, readSentHallNumbers } from "@/lib/hall-fields";
+import { keepUnchanged, parseFacts, readFacts } from "@/lib/hall-facts";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
         description: body.description ? String(body.description).trim() : null,
         imagesJson: JSON.stringify(images),
         facilitiesJson: JSON.stringify(facilities),
+        factsJson: JSON.stringify(readFacts(body.facts)),
         ...hallNumbers.values,
         isPublic: body.isPublic !== false,
       },
@@ -78,6 +80,10 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Hall not found in your venue." }, { status: 404 });
     }
 
+    if (body.name !== undefined && !String(body.name ?? "").trim()) {
+      return NextResponse.json({ error: "Hall name is required." }, { status: 400 });
+    }
+
     const slotTimes = {
       dayStart: String(body.dayStart ?? existing.dayStart),
       dayEnd: String(body.dayEnd ?? existing.dayEnd),
@@ -92,9 +98,23 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: hallNumbers.error }, { status: 400 });
     }
 
+    const facts = body.facts === undefined ? null : readFacts(body.facts);
+    let factData = {};
+    if (facts) {
+      const { verifiedByJson } = await prisma.hall.findUniqueOrThrow({ where: { id }, select: { verifiedByJson: true } });
+      const before = parseFacts(existing.factsJson);
+      factData = {
+        factsJson: JSON.stringify(facts),
+        verifiedJson: JSON.stringify(keepUnchanged(parseFacts(existing.verifiedJson), before, facts)),
+        verifiedByJson: JSON.stringify(keepUnchanged(parseFacts(verifiedByJson), before, facts)),
+      };
+    }
+
     const updated = await prisma.hall.update({
-      where: { id: existing.id },
+      // With facts, an admin check made a moment ago must not be overwritten.
+      where: { id: existing.id, updatedAt: facts ? existing.updatedAt : undefined },
       data: {
+        ...factData,
         ...slotTimes,
         holdHours:
           body.holdHours !== undefined

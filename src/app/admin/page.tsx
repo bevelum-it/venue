@@ -10,6 +10,7 @@ import {
   LogOut,
   ShieldAlert,
 } from "lucide-react";
+import { checkedOn, HALL_FACTS, parseFacts } from "@/lib/hall-facts";
 import { dateTimeInDhaka } from "@/lib/pricing";
 
 interface AdminVenue {
@@ -20,6 +21,11 @@ interface AdminVenue {
   city: string;
   status: string;
   kycTradeLicense: string | null;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  tradeLicenceCheckedAt: string | null;
+  tradeLicenceCheckedBy: string | null;
+  halls: { id: string; name: string; factsJson: string; verifiedJson: string; verifiedByJson: string }[];
   kycTinNumber: string | null;
   subscriptionPlan: string;
   subscriptionStatus: string;
@@ -51,8 +57,12 @@ export default function SuperAdminPage() {
 
   async function load() {
     const res = await fetch("/api/admin/venues");
-    if (res.status === 401 || res.status === 403) {
-      setError("Bevelum IT Super Admin login required.");
+    if (!res.ok) {
+      setError(
+        res.status === 401 || res.status === 403
+          ? "Bevelum IT Super Admin login required."
+          : "Could not load the admin panel. Please reload the page."
+      );
       return;
     }
     const data = await res.json();
@@ -65,7 +75,7 @@ export default function SuperAdminPage() {
     load();
   }, []);
 
-  async function updateVenue(venueId: string, patch: Record<string, string>) {
+  async function updateVenue(venueId: string, patch: Record<string, string | boolean>) {
     setMsg("");
     const res = await fetch("/api/admin/venues", {
       method: "PATCH",
@@ -74,6 +84,9 @@ export default function SuperAdminPage() {
     });
     if (res.ok) {
       setMsg("Venue updated & recorded in audit log.");
+      load();
+    } else {
+      setMsg((await res.json()).error || "Could not save.");
       load();
     }
   }
@@ -190,6 +203,22 @@ export default function SuperAdminPage() {
                   <td className="px-4 py-3 text-xs text-slate-600">
                     <div>TL: {v.kycTradeLicense || "Not provided"}</div>
                     <div>TIN: {v.kycTinNumber || "—"}</div>
+                    {v.tradeLicenceCheckedAt && (
+                      <div className="text-emerald-700">
+                        TL checked {checkedOn(v.tradeLicenceCheckedAt)} by {v.tradeLicenceCheckedBy}
+                      </div>
+                    )}
+                    {v.kycTradeLicense && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateVenue(v.id, { tradeLicenceChecked: !v.tradeLicenceCheckedAt, value: v.kycTradeLicense! })
+                        }
+                        className="font-semibold text-brand-700 hover:underline"
+                      >
+                        {v.tradeLicenceCheckedAt ? "Remove licence check" : "Mark licence checked"}
+                      </button>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
                     {v._count.halls} halls · {v._count.bookings} bookings · {v._count.users} users
@@ -218,6 +247,11 @@ export default function SuperAdminPage() {
                       {v.status === "VERIFIED" && <BadgeCheck className="h-3 w-3" />}
                       {v.status}
                     </span>
+                    {v.verifiedAt && (
+                      <div className="mt-1 text-[11px] text-slate-500">
+                        {checkedOn(v.verifiedAt)} by {v.verifiedBy}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex justify-end gap-1.5">
@@ -254,6 +288,53 @@ export default function SuperAdminPage() {
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Hall details to check</h2>
+          {venues.flatMap((v) =>
+            v.halls.map((h) => {
+              const facts = parseFacts(h.factsJson);
+              const dates = parseFacts(h.verifiedJson);
+              const names = parseFacts(h.verifiedByJson);
+              const filled = HALL_FACTS.filter((f) => facts[f.key]);
+              if (!filled.length) return null;
+              return (
+                <details key={h.id} className="mt-3 rounded-xl border border-slate-200 p-3 text-xs">
+                  <summary className="cursor-pointer font-semibold text-slate-900">
+                    {v.name} · {h.name} ({filled.filter((f) => dates[f.key]).length}/{filled.length} verified)
+                  </summary>
+                  <ul className="mt-2 divide-y divide-slate-100">
+                    {filled.map((f) => (
+                      <li key={f.key} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                        <span>
+                          {f.label}: <strong>{facts[f.key]}</strong>
+                        </span>
+                        <span className="flex items-center gap-2">
+                          {dates[f.key] ? (
+                            <span className="text-emerald-700">
+                              Verified {checkedOn(dates[f.key])} by {names[f.key]}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">Not verified</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateVenue(v.id, { hallId: h.id, fact: f.key, value: facts[f.key], verified: !dates[f.key] })
+                            }
+                            className="font-semibold text-brand-700 hover:underline"
+                          >
+                            {dates[f.key] ? "Remove" : "Verify"}
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              );
+            })
+          )}
         </div>
 
         {/* Audit Logs */}

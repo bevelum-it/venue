@@ -1,3 +1,4 @@
+import { parseFacts, visibleTags } from "@/lib/hall-facts";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { safeJsonParse } from "@/lib/phone";
@@ -73,7 +74,7 @@ export async function GET(req: NextRequest) {
           v.halls.length > 0 ? Math.max(...v.halls.map((h) => h.capacityWaiting)) : 0;
         const allFacilities = Array.from(
           new Set(
-            v.halls.flatMap((h) => safeJsonParse<string[]>(h.facilitiesJson, []))
+            v.halls.flatMap((h) => visibleTags(safeJsonParse<string[]>(h.facilitiesJson, []), parseFacts(h.factsJson)))
           )
         ).slice(0, 6);
 
@@ -90,6 +91,7 @@ export async function GET(req: NextRequest) {
           name: v.name,
           nameBn: v.nameBn,
           slug: v.slug,
+          verifiedAt: v.verifiedAt,
           city: v.city,
           area: v.area,
           address: v.address,

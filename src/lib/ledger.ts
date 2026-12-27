@@ -19,7 +19,8 @@ export interface LedgerSummary {
 export function computeBookingLedger(
   totalRentPayable: number,
   securityDepositRequired: number,
-  payments: PaymentLike[]
+  payments: PaymentLike[],
+  status?: string // nothing is due on a cancelled or rejected booking
 ): LedgerSummary {
   let rentPaid = 0;
   let rentRefunded = 0;
@@ -44,7 +45,8 @@ export function computeBookingLedger(
     }
   }
 
-  const rentDue = Math.max(0, totalRentPayable - rentPaid);
+  const closed = status === "CANCELLED" || status === "REJECTED";
+  const rentDue = closed ? 0 : Math.max(0, totalRentPayable - rentPaid);
   const depositHeld = depositCollected - depositRefunded;
   const paymentStatus: "UNPAID" | "PARTIAL" | "PAID" =
     totalRentPayable <= 0 || rentDue === 0

@@ -1,3 +1,4 @@
+import { RuleError } from "./booking-rules";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { buildWhatsAppUrl, safeJsonParse } from "./phone";
@@ -342,6 +343,14 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
   }
 }
 
+type BookingStatus = "PENDING" | "ON_HOLD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REJECTED";
+/** Finished, cancelled and rejected bookings stay as they are. */
+const NEXT_STATUSES: Partial<Record<BookingStatus, BookingStatus[]>> = {
+  PENDING: ["ON_HOLD", "CONFIRMED", "REJECTED", "CANCELLED"],
+  ON_HOLD: ["CONFIRMED", "REJECTED", "CANCELLED"],
+  CONFIRMED: ["COMPLETED", "CANCELLED"],
+};
+
 export async function updateBookingStatusOrScheduleWithLock(params: {
   bookingId: string;
   venueId: string;
@@ -371,7 +380,6 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
         throw new Error("NOT_FOUND");
       }
 
-      type BookingStatus = "PENDING" | "ON_HOLD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REJECTED";
       const nextStatus: BookingStatus = params.status ?? (existing.status as BookingStatus);
       const nextDate = params.eventDate ?? existing.eventDate;
       const nextSlot = (params.timeSlot ?? existing.timeSlot) as TimeSlotType;
@@ -388,6 +396,14 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
       const policy = parsePolicy(existing.refundPolicyJson);
       const moved =
         nextDate !== existing.eventDate || nextSlot !== existing.timeSlot || nextHallId !== existing.hallId;
+      const allowedNext = NEXT_STATUSES[existing.status as BookingStatus] ?? [];
+      if (nextStatus !== existing.status && !allowedNext.includes(nextStatus)) {
+        throw new RuleError(`A ${existing.status} booking cannot be changed to ${nextStatus}.`);
+      }
+      if (moved && !allowedNext.length) throw new RuleError(`A ${existing.status} booking cannot be moved.`);
+      if (nextStatus === "COMPLETED" && nextDate > todayInDhaka()) {
+        throw new RuleError("This event has not happened yet.");
+      }
       let pricing = {};
       if (moved && !existing.isBlockedDate && !(params.disaster && policy?.freeDisasterReschedule)) {
         // Move by the difference between the two list prices, so a negotiated discount is kept.
@@ -447,7 +463,8 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
       }
 
       const nextUnits = getSlotUnitsForTimeSlot(nextSlot);
-      const shouldHoldLock = nextStatus === "ON_HOLD" || nextStatus === "CONFIRMED";
+      // A completed event keeps its slot, so the same day cannot be sold twice.
+      const shouldHoldLock = ["ON_HOLD", "CONFIRMED", "COMPLETED"].includes(nextStatus);
 
       // Clear existing locks owned by this booking before re-acquiring
       await tx.hallSlotLock.deleteMany({

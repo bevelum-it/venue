@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
     const ledger = computeBookingLedger(
       booking.totalRentPayable,
       booking.securityDepositRequired,
-      booking.payments
+      booking.payments, booking.status
     );
 
     // Halls that quote by hand decide first when the customer sees the price lines.

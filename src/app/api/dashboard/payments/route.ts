@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, AuthError, FINANCE_ROLES, PAYMENT_RECORD_ROLES, requireVenueRole, UserRole } from "@/lib/auth";
 import { computeBookingLedger, generateReceiptNumber, PAYMENT_CATEGORY_LABELS } from "@/lib/ledger";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
+import { MAX_INT } from "@/lib/hall-fields";
+import { dateInDhaka, todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -50,7 +52,7 @@ export async function GET() {
       customerName: b.customer.name,
       customerPhone: b.customer.phone,
       refundDueAmount: b.refundDueAmount,
-      ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments),
+      ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments, b.status),
     }));
 
     return NextResponse.json({
@@ -102,7 +104,10 @@ export async function POST(req: NextRequest) {
     if (Number.isNaN(paidAt.getTime())) {
       return NextResponse.json({ error: "Invalid payment date." }, { status: 400 });
     }
-    if (!validCategories.includes(category) || !validMethods.includes(method) || amount <= 0) {
+    if (dateInDhaka(paidAt) > todayInDhaka()) {
+      return NextResponse.json({ error: "The payment date is in the future." }, { status: 400 });
+    }
+    if (!validCategories.includes(category) || !validMethods.includes(method) || amount <= 0 || amount > MAX_INT) {
       return NextResponse.json(
         { error: "Valid payment category, method, and positive amount are required." },
         { status: 400 }
@@ -120,16 +125,16 @@ export async function POST(req: NextRequest) {
 
     const receiptNumber = generateReceiptNumber();
     const payment = await prisma.$transaction(async (tx) => {
+      // Row lock: two entries at once must not both see the same balance.
+      await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${booking.id} FOR UPDATE`;
+      const { refundDueAmount, status, totalRentPayable } = await tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
+      const payments = await tx.paymentTransaction.findMany({ where: { bookingId: booking.id } });
+      const { depositHeld, rentPaid, rentRefunded, rentDue } = computeBookingLedger(
+        totalRentPayable,
+        booking.securityDepositRequired,
+        payments
+      );
       if (category === "RENT_REFUND" || category === "DEPOSIT_REFUND") {
-        // Row lock: two refunds at once must not both see the full amount.
-        await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${booking.id} FOR UPDATE`;
-        const { refundDueAmount } = await tx.booking.findUniqueOrThrow({ where: { id: booking.id } });
-        const payments = await tx.paymentTransaction.findMany({ where: { bookingId: booking.id } });
-        const { depositHeld, rentPaid, rentRefunded } = computeBookingLedger(
-          booking.totalRentPayable,
-          booking.securityDepositRequired,
-          payments
-        );
         // After a cancellation the agreed rules set the limit; otherwise only paid rent can go back.
         const rentLimit = Math.min(rentPaid, refundDueAmount === null ? rentPaid : refundDueAmount - rentRefunded);
         if (category === "RENT_REFUND" && amount > rentLimit) {
@@ -138,6 +143,15 @@ export async function POST(req: NextRequest) {
         if (category === "DEPOSIT_REFUND" && amount > depositHeld) {
           throw new AuthError(`Cannot refund more than held security deposit (৳${depositHeld}).`, 400);
         }
+      } else if (status === "CANCELLED" || status === "REJECTED") {
+        throw new AuthError(`This booking is ${status.toLowerCase()}. Only refunds can be recorded.`, 400);
+      } else if (category === "SECURITY_DEPOSIT") {
+        const left = booking.securityDepositRequired - depositHeld;
+        if (booking.securityDepositRequired > 0 && amount > left) {
+          throw new AuthError(`Only ৳${Math.max(0, left)} of the security deposit is left to collect.`, 400);
+        }
+      } else if (amount > rentDue) {
+        throw new AuthError(`Only ৳${rentDue} of rent is due.`, 400);
       }
       return tx.paymentTransaction.create({
         data: {

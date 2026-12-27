@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
         b.status === "PENDING" &&
         getSlotUnitsForTimeSlot(b.timeSlot).some((u) => locked.has(`${b.hallId}|${b.eventDate}|${u}`)),
       quoteUrl: `${getAppUrl()}/quote/${b.referenceCode}?token=${b.trackingToken}`,
-      ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments),
+      ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments, b.status),
       whatsappUrl: buildWhatsAppUrl(
         b.customer.whatsapp || b.customer.phone,
         `Assalamu Alaikum ${b.customer.name}, regarding your booking ${b.referenceCode} at ${session.venueName} (${b.hall.name}) on ${b.eventDate} (${b.timeSlot}, Bangladesh time). Current status: ${b.status}.`

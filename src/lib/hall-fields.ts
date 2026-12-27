@@ -1,3 +1,5 @@
+import { RuleError } from "./booking-rules";
+
 // Shared by the owner forms and the API, so a new hall field is added in one place.
 export const HALL_REQUIRED_FIELDS = [
   { key: "capacityDining", label: "Dining capacity (seated)" },
@@ -26,6 +28,14 @@ type HallFieldKey =
 export type HallNumbers = Record<HallFieldKey, number>;
 
 export const MAX_INT = 2_147_483_647; // PostgreSQL integer column limit
+
+/** Blank gives the fallback; anything else must be a whole number in range, never silently changed. */
+export function wholeNumber(value: unknown, label: string, min: number, max: number, fallback: number): number {
+  if (value === undefined || value === null || value === "") return fallback;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < min || n > max) throw new RuleError(`${label} must be a whole number from ${min} to ${max}.`);
+  return n;
+}
 
 const ALL_FIELDS = [...HALL_REQUIRED_FIELDS, ...HALL_OPTIONAL_FIELDS];
 

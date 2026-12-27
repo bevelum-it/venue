@@ -129,7 +129,7 @@ export default function DashboardFinancePage() {
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
       >
         <h2 className="text-base font-bold text-slate-900">Record Payment / Deposit / Refund</h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 [&>*]:min-w-0">
           <select
             required
             value={form.bookingId}
@@ -139,7 +139,7 @@ export default function DashboardFinancePage() {
             {balances.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.referenceCode} — {b.customerName} (
-                {b.status === "CANCELLED" ? "Cancelled" : `Due ${formatBdt(b.ledger.rentDue)}`})
+                {b.status === "CANCELLED" || b.status === "REJECTED" ? "Cancelled" : `Due ${formatBdt(b.ledger.rentDue)}`})
               </option>
             ))}
           </select>

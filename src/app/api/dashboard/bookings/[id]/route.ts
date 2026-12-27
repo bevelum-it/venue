@@ -5,6 +5,7 @@ import { CANCEL_REASONS } from "@/lib/booking-rules";
 import { updateBookingStatusOrScheduleWithLock } from "@/lib/booking-engine";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { isCalendarDate, isTimeSlot, TimeSlotType, todayInDhaka } from "@/lib/pricing";
+import { wholeNumber } from "@/lib/hall-fields";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function PATCH(
@@ -46,7 +47,7 @@ export async function PATCH(
       bookingId: id,
       venueId: session.venueId, // STRICT tenant scoping
       status: body.status,
-      holdHours: body.holdHours ? Number(body.holdHours) : undefined,
+      holdHours: wholeNumber(body.holdHours, "Hold hours", 1, 720, 0) || undefined,
       eventDate: body.eventDate ? String(body.eventDate) : undefined,
       timeSlot: body.timeSlot ? (String(body.timeSlot) as TimeSlotType) : undefined,
       hallId: body.hallId ? String(body.hallId) : undefined,

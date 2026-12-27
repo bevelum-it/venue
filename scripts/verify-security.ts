@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { SignJWT } from "jose";
 import { prisma } from "../src/lib/prisma";
+import { visibleTags } from "../src/lib/hall-facts";
 import { matchTotpStep, totpCode } from "../src/lib/totp";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
@@ -175,6 +176,68 @@ async function main() {
   const refunds = await Promise.all([1, 2, 3, 4, 5].map(() => pay("DEPOSIT_REFUND", 25000)));
   assert.deepEqual(refunds.map((r) => r.status).sort(), [201, 400, 400, 400, 400]);
   pass("Five refunds at once pay the deposit back only once");
+
+  // --- verified hall details
+  const adminCookie = (await login("01700000000", "Admin@123")).cookie;
+  const hall = await prisma.hall.findFirstOrThrow({ where: { venue: { slug: "demo-surma-convention-center" } } });
+  const answer = (facts: object) => call("/api/dashboard/halls", { id: hall.id, facts }, owner, "PATCH");
+  const check = (value: string, cookie = adminCookie) =>
+    call("/api/admin/venues", { hallId: hall.id, fact: "parkingCount", value, verified: true }, cookie, "PATCH");
+  const checked = async () =>
+    JSON.parse((await prisma.hall.findUniqueOrThrow({ where: { id: hall.id } })).verifiedJson).parkingCount;
+
+  assert.equal((await answer({ lift: "maybe" })).status, 400);
+  assert.equal((await answer({ parkingCount: "40", lift: "yes" })).status, 200);
+  assert.equal((await check("40", owner)).status, 403);
+  assert.equal((await check("39")).status, 409);
+  assert.equal((await check("40")).status, 200);
+  assert(await checked());
+  assert.equal((await answer({ parkingCount: "40", lift: "no" })).status, 200);
+  assert(await checked(), "an unchanged answer stays verified");
+
+  const publicPage = (await call("/v/demo-surma-convention-center")).text;
+  assert(publicPage.includes("Not verified") && publicPage.includes("verifiedJson"));
+  for (const text of [publicPage, (await call("/api/dashboard/halls", undefined, owner)).text]) {
+    assert(!/verifiedBy|CheckedBy/.test(text), "who checked a fact is for admins only");
+  }
+  assert((await call("/api/admin/venues", undefined, adminCookie)).text.includes("verifiedByJson"));
+
+  assert.equal((await answer({ parkingCount: "10" })).status, 200);
+  assert.equal(await checked(), undefined);
+  await prisma.hall.update({ where: { id: hall.id }, data: { factsJson: "{}" } });
+  pass("Hall details are verified by admins only, and a changed answer loses its mark");
+
+  // --- status changes, money limits and bad input
+  const eventDate = new Date(Date.now() + 500 * 86_400_000).toISOString().slice(0, 10);
+  const request = { hallId: hall.id, eventDate, timeSlot: "NIGHT", customerName: "Limits", customerPhone: phoneB, status: "CONFIRMED" };
+  for (const guestCount of [0, -5, "abc"]) {
+    assert.equal((await call("/api/dashboard/bookings", { ...request, guestCount }, owner)).status, 400);
+  }
+  const made = (await call("/api/dashboard/bookings", request, owner)).json.booking;
+  const change = async (body: object) => (await call(`/api/dashboard/bookings/${made.id}`, body, owner, "PATCH")).status;
+  const payFor = async (amount: number, category = "RENT_ADVANCE", extra = {}) =>
+    (await call("/api/dashboard/payments", { bookingId: made.id, category, amount, method: "CASH", ...extra }, owner)).status;
+  assert.equal(await change({ status: "COMPLETED" }), 400);
+  assert.equal(await change({ status: "ON_HOLD", holdHours: -5 }), 400);
+  assert.equal(await payFor(made.totalRentPayable + 1), 400);
+  assert.equal(await payFor(3_000_000_000), 400);
+  assert.equal(await payFor(100, "RENT_ADVANCE", { paidAt: "2090-01-01" }), 400);
+  assert.equal(await change({ status: "CANCELLED" }), 200);
+  assert.equal(await change({ status: "CONFIRMED" }), 400);
+  assert.equal(await change({ eventDate }), 200, "nothing moved, so nothing to refuse");
+  assert.equal(await change({ timeSlot: "DAY" }), 400);
+  assert.equal(await payFor(100), 400);
+  const listed = (await call("/api/dashboard/bookings", undefined, owner)).json.bookings.find((b: any) => b.id === made.id);
+  assert.equal(listed.ledger.rentDue, 0);
+  pass("Finished bookings stay finished, money has limits, and nothing is due after a cancellation");
+
+  for (const body of [{ name: " " }, { phone: "abc" }]) {
+    assert.equal((await call("/api/dashboard/venue", body, owner, "PATCH")).status, 400);
+  }
+  assert.equal((await call("/api/dashboard/halls", { id: hall.id, name: "" }, owner, "PATCH")).status, 400);
+  assert.equal((await call("/api/dashboard/venue", { defaultSecurityDeposit: 1e12 }, owner, "PATCH")).status, 400);
+  assert.deepEqual(visibleTags(["Parking (120 cars)", "Stage", "Elevator"], { parkingCount: "40" }), ["Stage", "Elevator"]);
+  pass("Blank names and bad numbers are refused, and old tags cannot contradict a fact");
   console.log("\nALL SECURITY CHECKS PASSED");
 }
 

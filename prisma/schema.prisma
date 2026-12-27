@@ -35,6 +35,10 @@ model Venue {
   quoteValidDays         Int      @default(7)
   specialDatesJson       String   @default("{}") // maps "YYYY-MM-DD" -> "LOGNO" | "PEAK" | "OFF_SEASON"
   kycTradeLicense        String?
+  verifiedAt             DateTime? // when an admin verified the venue
+  verifiedBy             String? // shown to admins only
+  tradeLicenceCheckedAt  DateTime?
+  tradeLicenceCheckedBy  String? // shown to admins only
   kycTinNumber           String?
   kycNotes               String?
   subscriptionPlan       String   @default("PILOT") // PILOT | GROWTH | ENTERPRISE
@@ -86,6 +90,9 @@ model Hall {
   capacitySeminar            Int
   sizeSqFt                   Int      @default(4000)
   facilitiesJson             String   @default("[]")
+  factsJson                  String   @default("{}") // answers to HALL_FACTS
+  verifiedJson               String   @default("{}") // fact -> when an admin checked it
+  verifiedByJson             String   @default("{}") // fact -> who; shown to admins only
   basePriceDay               Int
   basePriceNight             Int
   basePriceFullDay           Int
