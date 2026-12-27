@@ -109,6 +109,12 @@ export function dateTimeInDhaka(at: Date | string): string {
 /** A "YYYY-MM-DD" day as Prisma wants it for a date column. */
 export const dbDay = (day: string) => new Date(`${day}T00:00:00Z`);
 
+/** A notebook's DD-MM-YYYY or DD/MM/YYYY (day first) as YYYY-MM-DD. Anything else is returned unchanged. */
+export function fromNotebookDate(value: string): string {
+  const m = value.match(/^(\d{1,2})([-/])(\d{1,2})\2(\d{4})$/);
+  return m ? `${m[4]}-${m[3].padStart(2, "0")}-${m[1].padStart(2, "0")}` : value;
+}
+
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);

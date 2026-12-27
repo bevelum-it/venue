@@ -30,7 +30,7 @@ export async function createStaffBooking(
       : "CONFIRMED";
 
   if (!hallId || !isCalendarDate(eventDate) || !isTimeSlot(timeSlot)) {
-    throw new AuthError("Valid hall, time slot and event date (YYYY-MM-DD) are required.", 400);
+    throw new AuthError("Valid hall, time slot and event date (DD-MM-YYYY or YYYY-MM-DD) are required.", 400);
   }
 
   if (eventDate < todayInDhaka()) throw new AuthError("The event date has already passed.", 400);

@@ -40,7 +40,7 @@ export const COUNTRIES = [
  * shortcut: countries outside the list are only checked for length, add them to COUNTRIES when customers use them.
  */
 export function toIntlPhone(input: string): string | null {
-  const typed = input.replace(/[^\d+]/g, "").replace(/^00/, "+");
+  const typed = toAsciiDigits(input).replace(/[^\d+]/g, "").replace(/^00/, "+");
   if (!typed.startsWith("+") || typed.startsWith("+880")) {
     return isValidBdPhone(typed) ? `+88${normalizeBdPhone(typed)}` : null;
   }
@@ -78,6 +78,11 @@ export function toBanglaDigits(value: string | number): string {
     "9": "৯",
   };
   return String(value).replace(/\d/g, (d) => map[d] ?? d);
+}
+
+/** ০-৯ as 0-9, for numbers typed on a Bangla keyboard. */
+export function toAsciiDigits(value: string): string {
+  return value.replace(/[০-৯]/g, (d) => String(d.charCodeAt(0) - 0x09e6));
 }
 
 export function slugify(input: string): string {

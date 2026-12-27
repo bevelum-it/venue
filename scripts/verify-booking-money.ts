@@ -12,8 +12,8 @@ import {
   refundPercent,
   slotTimesProblem,
 } from "../src/lib/booking-rules";
-import { toIntlPhone } from "../src/lib/phone";
-import { calculateBookingEstimate, todayInDhaka } from "../src/lib/pricing";
+import { toAsciiDigits, toIntlPhone } from "../src/lib/phone";
+import { calculateBookingEstimate, fromNotebookDate, todayInDhaka } from "../src/lib/pricing";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
 const run = Date.now().toString();
@@ -38,6 +38,12 @@ async function call(path: string, body?: unknown, method = body ? "POST" : "GET"
 }
 
 function pureRules() {
+  assert.equal(toAsciiDigits("০১৭১২-৩৪৫৬৭৮ ৫০০০"), "01712-345678 5000");
+  assert.equal(toIntlPhone("০১৭১২৩৪৫৬৭৮"), "+8801712345678");
+  assert.equal(fromNotebookDate("5/4/2027"), "2027-04-05");
+  assert.equal(fromNotebookDate("05-04-2027"), "2027-04-05");
+  assert.equal(fromNotebookDate("2027-04-05"), "2027-04-05");
+  assert.equal(fromNotebookDate("05-04/2027"), "05-04/2027");
   for (const [typed, stored] of [
     ["01712-345678", "+8801712345678"],
     ["+880 01712345678", "+8801712345678"],

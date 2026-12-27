@@ -168,7 +168,7 @@ export default function DashboardBookingsPage() {
     eventType: "WEDDING",
     guestCount: "",
     status: "CONFIRMED",
-    source: "WALK_IN",
+    source: "PHONE",
     holdHours: "",
     advanceAmount: "",
     advanceMethod: "CASH",
@@ -1338,7 +1338,8 @@ export default function DashboardBookingsPage() {
             <h2 className="text-lg font-bold text-slate-900">Import bookings from the notebook</h2>
             <p className="text-sm text-slate-600">
               One booking per line: date, slot (DAY, NIGHT or FULL_DAY), name, phone, advance, total rent. The last two can
-              be empty. You can also paste these columns from Excel.
+              be empty. Write the date as DD-MM-YYYY (day first) or YYYY-MM-DD. Bangla digits work. You can also paste
+              these columns from Excel.
             </p>
             <select
               required
