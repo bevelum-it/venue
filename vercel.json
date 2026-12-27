@@ -5,7 +5,8 @@
   "buildCommand": "npm run vercel-build",
   "git": {
     "deploymentEnabled": {
-      "nisa/hashed-token-and-types": false
+      "nisa/hashed-token-and-types": false,
+      "step-21-legal-pages": false
     }
   }
 }

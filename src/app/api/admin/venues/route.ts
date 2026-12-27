@@ -34,7 +34,10 @@ export async function GET() {
       prisma.booking.count({ where: { isBlockedDate: false } }),
     ]);
 
+    const dataRequests = await prisma.dataRequest.findMany({ where: { handledAt: null }, orderBy: { createdAt: "asc" } });
+
     return NextResponse.json({
+      dataRequests,
       stats: {
         totalVenues: venues.length,
         verifiedVenues: venues.filter((v) => v.status === "VERIFIED").length,
@@ -95,6 +98,17 @@ export async function PATCH(req: NextRequest) {
   try {
     const admin = await requireSuperAdmin();
     const body = await req.json();
+    if (body.dataRequestId) {
+      const { count } = await prisma.dataRequest.updateMany({
+        where: { id: String(body.dataRequestId), handledAt: null },
+        data: { handledAt: new Date(), handledBy: admin.name },
+      });
+      if (!count) return NextResponse.json({ error: "Open request not found." }, { status: 404 });
+      await prisma.auditLog.create({
+        data: { actorId: admin.userId, actorName: admin.name, action: "DATA_REQUEST_HANDLED", targetType: "DataRequest", targetId: String(body.dataRequestId) },
+      });
+      return NextResponse.json({ ok: true });
+    }
     if (body.hallId) return await checkFact(admin, body);
     const venueId = String(body.venueId || "");
 

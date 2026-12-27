@@ -193,6 +193,11 @@ export default function RegisterVenuePage() {
               </div>
             )}
 
+            <p className="text-xs text-slate-600">
+              By registering you agree to the <a className="underline" href="/legal/terms" target="_blank">terms</a> and{" "}
+              <a className="underline" href="/legal/privacy" target="_blank">privacy policy</a>.
+            </p>
+
             <button
               type="submit"
               disabled={loading}

@@ -232,6 +232,8 @@ model Booking {
   priceBreakdownJson      Json? // PriceBreakdown shown on quote, tracker and receipt
   refundPolicyJson        Json? // the hall's rules as they were when booked
   policyAcceptedAt        DateTime?
+  consentAt               DateTime? // agreed to the terms and privacy policy; null for older and imported bookings
+  consentVersion          String? // POLICY_VERSION agreed to
   instalmentPlanJson      Json        @default("[]") // copy of the hall's plan when booked
   cancelReason            String? // CUSTOMER | VENUE | DISASTER
   refundDueAmount         Int? // rent to give back; null when no rules were agreed
@@ -333,6 +335,17 @@ model AuditLog {
   createdAt  DateTime @default(now())
 
   @@index([venueId])
+}
+
+/** A person asking for their personal data to be deleted. */
+model DataRequest {
+  id        String    @id @default(cuid())
+  name      String
+  phone     String
+  note      String?
+  createdAt DateTime  @default(now())
+  handledAt DateTime?
+  handledBy String?
 }
 
 model RateLimit {

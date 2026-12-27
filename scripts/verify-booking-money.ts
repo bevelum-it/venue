@@ -149,7 +149,7 @@ async function main() {
   pass("A slot without the cleaning gap and a plan that is not 100% are refused");
 
   // --- public booking: rules accepted, same price everywhere
-  const request = {
+  const request = { acceptTerms: true,
     venueSlug: slug, hallId, eventDate: date(0), timeSlot: "DAY", guestCount: 150,
     customerName: "First Family", customerPhone: phone(1), optionalChargeIds: ["chair"],
   };
@@ -202,7 +202,7 @@ async function main() {
 
   const hold = (
     await call("/api/dashboard/bookings", {
-      hallId, eventDate: date(1), timeSlot: "NIGHT", customerName: "Holder", customerPhone: phone(2), status: "ON_HOLD",
+      hallId, consent: true, eventDate: date(1), timeSlot: "NIGHT", customerName: "Holder", customerPhone: phone(2), status: "ON_HOLD",
     })
   ).json.booking;
   const join = (n: number, eventDate = date(1)) =>
@@ -221,7 +221,7 @@ async function main() {
   await expireStaleHolds();
   assert.deepEqual([await queue(), await offers()], [["EXPIRED", "OFFERED"], 2]);
   const winner = await call("/api/dashboard/bookings", {
-    hallId, eventDate: date(1), timeSlot: "NIGHT", customerName: "Waiting 4", customerPhone: phone(4),
+    hallId, consent: true, eventDate: date(1), timeSlot: "NIGHT", customerName: "Waiting 4", customerPhone: phone(4),
   });
   assert.equal(winner.status, 201);
   assert.deepEqual(await queue(), ["EXPIRED", "BOOKED"]);
@@ -253,7 +253,7 @@ async function main() {
   pass("Changing the hall's rules leaves old bookings alone, and the refund follows the saved rules");
 
   // --- phone booking and notebook import
-  const desk = { hallId, eventDate: date(2), timeSlot: "DAY", customerName: "Phone Guest", customerPhone: phone(6), source: "PHONE" };
+  const desk = { consent: true, hallId, eventDate: date(2), timeSlot: "DAY", customerName: "Phone Guest", customerPhone: phone(6), source: "PHONE" };
   assert.equal((await call("/api/dashboard/bookings", { ...desk, guestCount: 500 })).status, 400);
   assert.equal((await call("/api/dashboard/bookings", { ...desk, eventDate: "2025-01-01" })).status, 400);
   assert.equal((await call("/api/dashboard/bookings", { ...desk, customTotalRent: "abc" })).status, 400);

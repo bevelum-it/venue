@@ -45,6 +45,7 @@ export default function SuperAdminPage() {
   const router = useRouter();
   const [venues, setVenues] = useState<AdminVenue[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [dataRequests, setDataRequests] = useState<{ id: string; name: string; phone: string; note: string | null; createdAt: string }[]>([]);
   const [stats, setStats] = useState({
     totalVenues: 0,
     verifiedVenues: 0,
@@ -69,6 +70,7 @@ export default function SuperAdminPage() {
     setStats(data.stats);
     setVenues(data.venues || []);
     setAuditLogs(data.auditLogs || []);
+    setDataRequests(data.dataRequests || []);
   }
 
   useEffect(() => {
@@ -336,6 +338,26 @@ export default function SuperAdminPage() {
             })
           )}
         </div>
+
+        {dataRequests.length > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-bold text-slate-900">Data deletion requests</h2>
+            <p className="text-xs text-slate-500">Call the number first. Marking a request handled does not delete anything.</p>
+            <ul className="mt-2 divide-y divide-slate-100 text-xs">
+              {dataRequests.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    <strong>{r.name}</strong> {r.phone} · {dateTimeInDhaka(r.createdAt)}
+                    {r.note && <span className="block text-slate-600">{r.note}</span>}
+                  </span>
+                  <button type="button" onClick={() => updateVenue("", { dataRequestId: r.id })} className="font-semibold text-brand-700 hover:underline">
+                    Mark handled
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Audit Logs */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

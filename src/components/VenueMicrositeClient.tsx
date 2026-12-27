@@ -149,6 +149,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const [extraAcHours, setExtraAcHours] = useState(0);
   const [optionalChargeIds, setOptionalChargeIds] = useState<string[]>([]);
   const [acceptPolicy, setAcceptPolicy] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [waitlisted, setWaitlisted] = useState(false);
 
   const [customerName, setCustomerName] = useState("");
@@ -290,6 +291,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
           extraAcHours,
           optionalChargeIds,
           acceptPolicy,
+          acceptTerms,
           customerName,
           customerPhone,
           ...(fromAbroad ? { representativeName, representativePhone } : {}),
@@ -989,6 +991,16 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                             : "This hall has no written refund rules yet. Ask before you pay."}
                         </p>
                       ))}
+
+                    <label className="flex items-start gap-2 text-xs font-medium text-slate-700">
+                      <input type="checkbox" required checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />
+                      <span>
+                        {L("I agree to the", "আমি মেনে নিচ্ছি")}{" "}
+                        <a className="underline" target="_blank" href={`/legal/terms${lang === "bn" ? "?lang=bn" : ""}`}>{L("terms", "শর্তাবলি")}</a>{" "}
+                        {L("and", "ও")}{" "}
+                        <a className="underline" target="_blank" href={`/legal/privacy${lang === "bn" ? "?lang=bn" : ""}`}>{L("privacy policy", "গোপনীয়তা নীতি")}</a>
+                      </span>
+                    </label>
 
                     {slotTaken && (
                       <p className="rounded-lg bg-amber-50 p-2.5 text-xs font-medium text-amber-900">

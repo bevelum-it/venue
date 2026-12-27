@@ -222,6 +222,8 @@ export interface CreateBookingWithLockInput {
   priceBreakdownJson?: Prisma.InputJsonValue;
   refundPolicyJson?: Prisma.InputJsonValue;
   policyAcceptedAt?: Date | null;
+  consentAt?: Date;
+  consentVersion?: string;
   instalmentPlanJson?: Prisma.InputJsonValue;
   /** Money taken while booking. Saved together with the booking, or not at all. */
   advance?: { amount: number; method: string; recordedByName: string } | null;
@@ -295,6 +297,8 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           priceBreakdownJson: input.priceBreakdownJson,
           refundPolicyJson: input.refundPolicyJson,
           policyAcceptedAt: input.policyAcceptedAt ?? null,
+          consentAt: input.consentAt,
+          consentVersion: input.consentVersion,
           instalmentPlanJson: input.instalmentPlanJson ?? [],
           payments: input.advance
             ? {

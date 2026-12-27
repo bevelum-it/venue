@@ -3,6 +3,7 @@ import { createBookingWithLock } from "./booking-engine";
 import { hallMaxGuests } from "./booking-rules";
 import { PAYMENT_METHOD_LABELS } from "./ledger";
 import { MAX_INT, wholeNumber } from "./hall-fields";
+import { consentNow } from "./legal";
 import { toIntlPhone } from "./phone";
 import {
   calculateBookingEstimate,
@@ -163,6 +164,7 @@ export async function createStaffBooking(
     advance: advanceAmount
       ? { amount: advanceAmount, method: advanceMethod, recordedByName: session.name }
       : null,
+    ...(body.consent === true && !isBlockedDate ? consentNow() : {}),
     notes: body.notes ? String(body.notes).trim() : isBlockedDate ? "Blocked by staff" : null,
   });
 

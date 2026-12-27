@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { SignJWT } from "jose";
 import { createHash } from "node:crypto";
 import { prisma } from "../src/lib/prisma";
+import { POLICY_VERSION } from "../src/lib/legal";
 import { visibleTags } from "../src/lib/hall-facts";
 import { matchTotpStep, totpCode } from "../src/lib/totp";
 import { isTrackingToken, trackingToken } from "../src/lib/tracking-token";
@@ -119,7 +120,7 @@ async function main() {
   // --- public booking rules
   const halls = await prisma.hall.findMany({ where: { venueId: seeded.venueId }, orderBy: { capacityDining: "desc" } });
   const pkg = await prisma.eventPackage.findFirstOrThrow({ where: { hallId: halls[0].id } });
-  const good = { venueSlug: seeded.venue.slug, hallId: halls[0].id, eventDate: "2027-09-14", timeSlot: "NIGHT", guestCount: 300, customerName: "Test Customer", customerPhone: phoneB };
+  const good = { venueSlug: seeded.venue.slug, hallId: halls[0].id, eventDate: "2027-09-14", timeSlot: "NIGHT", guestCount: 300, customerName: "Test Customer", customerPhone: phoneB, acceptTerms: true, consent: true };
   const bad = {
     "past date": { eventDate: "2025-01-01" },
     "impossible date": { eventDate: "2027-02-31" },
@@ -214,7 +215,7 @@ async function main() {
 
   // --- status changes, money limits and bad input
   const eventDate = new Date(Date.now() + 500 * 86_400_000).toISOString().slice(0, 10);
-  const request = { hallId: hall.id, eventDate, timeSlot: "NIGHT", customerName: "Limits", customerPhone: phoneB, status: "CONFIRMED" };
+  const request = { hallId: hall.id, eventDate, timeSlot: "NIGHT", customerName: "Limits", customerPhone: phoneB, status: "CONFIRMED", consent: true };
   for (const guestCount of [0, -5, "abc"]) {
     assert.equal((await call("/api/dashboard/bookings", { ...request, guestCount }, owner)).status, 400);
   }
@@ -243,6 +244,26 @@ async function main() {
   assert.equal((await call("/api/dashboard/venue", { defaultSecurityDeposit: 1e12 }, owner, "PATCH")).status, 400);
   assert.deepEqual(visibleTags(["Parking (120 cars)", "Stage", "Elevator"], { parkingCount: "40" }), ["Stage", "Elevator"]);
   pass("Blank names and bad numbers are refused, and old tags cannot contradict a fact");
+
+  // --- legal pages, consent and deletion requests
+  for (const doc of ["terms", "privacy", "refund"]) {
+    for (const query of ["", "?lang=bn"]) assert.equal((await call(`/legal/${doc}${query}`)).status, 200);
+  }
+  assert.equal((await call("/legal/nothing")).status, 404);
+  assert.equal((await call("/api/public/bookings", { ...good, eventDate: "2027-09-20", customerPhone: phoneC, acceptTerms: false })).status, 400);
+  const agreed = await call("/api/public/bookings", { ...good, eventDate: "2027-09-20", customerPhone: phoneC });
+  assert.equal(agreed.status, 201);
+  const stored = await prisma.booking.findUniqueOrThrow({ where: { referenceCode: agreed.json.referenceCode } });
+  assert(stored.consentAt && stored.consentVersion === POLICY_VERSION);
+  assert.equal((await call("/api/dashboard/bookings", { ...request, eventDate: "2027-09-21", consent: false }, owner)).status, 400);
+  assert.equal((await call("/api/public/data-requests", { name: "Ask", phone: "abc" })).status, 400);
+  assert.equal((await call("/api/public/data-requests", { name: `Ask ${run}`, phone: phoneC })).status, 201);
+  const open = await prisma.dataRequest.findFirstOrThrow({ where: { name: `Ask ${run}` } });
+  const handle = (cookie: string) => call("/api/admin/venues", { dataRequestId: open.id }, cookie, "PATCH");
+  assert.equal((await handle(owner)).status, 403);
+  assert.equal((await handle(adminCookie)).status, 200);
+  await prisma.dataRequest.delete({ where: { id: open.id } });
+  pass("Legal pages are live, consent is saved with a booking, and only an admin handles deletion requests");
   console.log("\nALL SECURITY CHECKS PASSED");
 }
 

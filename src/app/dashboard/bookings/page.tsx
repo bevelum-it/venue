@@ -176,6 +176,7 @@ export default function DashboardBookingsPage() {
     customerName: "",
     customerPhone: "",
     notes: "",
+    consent: false,
   });
 
   async function loadAll() {
@@ -237,7 +238,7 @@ export default function DashboardBookingsPage() {
         ? `Date blocked (${data.booking.eventDate} ${data.booking.timeSlot}, Bangladesh time).`
         : `Booking ${data.booking.referenceCode} created with database lock.`
     );
-    setForm((prev) => ({ ...prev, customerName: "", customerPhone: "", notes: "", guestCount: "", advanceAmount: "", customTotalRent: "" }));
+    setForm((prev) => ({ ...prev, customerName: "", customerPhone: "", notes: "", consent: false, guestCount: "", advanceAmount: "", customTotalRent: "" }));
     loadAll();
   }
 
@@ -1318,6 +1319,15 @@ export default function DashboardBookingsPage() {
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             />
+            {showModal !== "BLOCK" && (
+              <label className="flex items-start gap-2 text-xs font-medium text-slate-700">
+                <input type="checkbox" required checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} />
+                <span>
+                  The customer agreed to the <a className="underline" href="/legal/terms" target="_blank">terms</a> and{" "}
+                  <a className="underline" href="/legal/privacy" target="_blank">privacy policy</a>.
+                </span>
+              </label>
+            )}
             <button
               type="submit"
               className="w-full rounded-xl bg-brand-700 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"

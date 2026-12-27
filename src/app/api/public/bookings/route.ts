@@ -7,6 +7,7 @@ import { trackingToken } from "@/lib/tracking-token";
 import { hallMaxGuests } from "@/lib/booking-rules";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { MAX_INT, wholeNumber } from "@/lib/hall-fields";
+import { consentNow } from "@/lib/legal";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
@@ -82,6 +83,10 @@ export async function POST(req: NextRequest) {
         { error: "Please read and accept the cancellation and refund rules." },
         { status: 400 }
       );
+    }
+
+    if (body.acceptTerms !== true) {
+      return NextResponse.json({ error: "Please agree to the terms and privacy policy." }, { status: 400 });
     }
 
     const maxGuests = hallMaxGuests(hall);
@@ -167,6 +172,7 @@ export async function POST(req: NextRequest) {
       priceBreakdownJson: estimate.breakdown,
       refundPolicyJson: venue.refundPolicyJson ?? undefined,
       policyAcceptedAt: venue.refundPolicyJson ? new Date() : null,
+      ...consentNow(),
       instalmentPlanJson: venue.instalmentPlanJson ?? undefined,
       representativeName,
       representativePhone,

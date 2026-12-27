@@ -67,7 +67,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireVenueRole(BOOKING_ROLES);
-    const booking = await createStaffBooking(session, await req.json());
+    const body = await req.json();
+    if (!body.isBlockedDate && body.consent !== true) {
+      return NextResponse.json({ error: "Confirm that the customer agreed to the terms and privacy policy." }, { status: 400 });
+    }
+    const booking = await createStaffBooking(session, body);
     return NextResponse.json({ booking }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
