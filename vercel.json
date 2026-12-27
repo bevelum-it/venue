@@ -6,7 +6,8 @@
   "git": {
     "deploymentEnabled": {
       "nisa/hashed-token-and-types": false,
-      "step-21-legal-pages": false
+      "step-21-legal-pages": false,
+      "language-mobile": false
     }
   }
 }

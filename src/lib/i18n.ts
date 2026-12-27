@@ -1,5 +1,49 @@
 export type Lang = "en" | "bn";
 
+export const STATUS_LABELS: Record<string, [string, string]> = {
+  PENDING: ["Pending", "অপেক্ষমাণ"],
+  ON_HOLD: ["On hold", "হোল্ডে আছে"],
+  CONFIRMED: ["Confirmed", "নিশ্চিত"],
+  COMPLETED: ["Completed", "সম্পন্ন"],
+  CANCELLED: ["Cancelled", "বাতিল"],
+  REJECTED: ["Rejected", "নাকচ"],
+};
+export const SLOT_LABELS: Record<string, [string, string]> = {
+  DAY: ["Day", "দিন"],
+  NIGHT: ["Night", "রাত"],
+  FULL_DAY: ["Full Day", "সারাদিন"],
+};
+export const EVENT_LABELS: Record<string, [string, string]> = {
+  WEDDING: ["Wedding / Biye", "বিয়ে"],
+  RECEPTION: ["Walima / Reception", "ওয়ালিমা / রিসেপশন"],
+  HOLUD: ["Gaye Holud", "গায়ে হলুদ"],
+  CORPORATE: ["Corporate Event", "কর্পোরেট অনুষ্ঠান"],
+  SEMINAR: ["Seminar / Conference", "সেমিনার / সম্মেলন"],
+  BIRTHDAY: ["Birthday / Anniversary", "জন্মদিন / বার্ষিকী"],
+  MAINTENANCE_BLOCK: ["Maintenance", "মেরামত"],
+};
+export const ROLE_LABELS: Record<string, [string, string]> = {
+  SUPER_ADMIN: ["Super Admin", "সুপার অ্যাডমিন"],
+  VENUE_OWNER: ["Venue Owner", "ভেন্যু মালিক"],
+  VENUE_MANAGER: ["Venue Manager", "ভেন্যু ম্যানেজার"],
+  RECEPTIONIST: ["Receptionist", "রিসেপশনিস্ট"],
+  FINANCE_STAFF: ["Finance Staff", "হিসাব কর্মী"],
+};
+export const SOURCE_LABELS: Record<string, [string, string]> = {
+  PUBLIC_WEB: ["Website", "ওয়েবসাইট"],
+  WALK_IN: ["Walk-in", "সরাসরি এসে"],
+  PHONE: ["Phone", "ফোন"],
+  ADMIN_BLOCK: ["Block", "ব্লক"],
+};
+export const VENUE_STATUS_LABELS: Record<string, [string, string]> = {
+  PENDING_KYC: ["PENDING KYC", "KYC যাচাই বাকি"],
+  VERIFIED: ["VERIFIED", "ভেরিফায়েড"],
+  SUSPENDED: ["SUSPENDED", "স্থগিত"],
+  REJECTED: ["REJECTED", "নাকচ"],
+};
+export const label = (map: Record<string, [string, string]>, key: string, lang: Lang) =>
+  map[key]?.[lang === "bn" ? 1 : 0] ?? key;
+
 export const DICT = {
   en: {
     brandTagline: "Convention Hall & Event Venue SaaS",

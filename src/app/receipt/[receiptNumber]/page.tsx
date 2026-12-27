@@ -54,17 +54,17 @@ export default async function ReceiptPage({
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">Receipt Verification Required</h1>
+          <h1 className="text-xl font-bold text-slate-900">রসিদ দেখতে যাচাই করুন / Receipt Verification Required</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Open the booking tracker with your booking reference and phone number to access receipt{" "}
-            <strong className="font-mono">{receiptNumber}</strong>.
+            বুকিং রেফারেন্স ও ফোন নম্বর দিয়ে ট্র্যাকিং পেজ থেকে রসিদটি খুলুন। Open the booking tracker with your booking reference and phone number to access receipt{" "}
+<strong className="font-mono">{receiptNumber}</strong>.
           </p>
           <Link
             href="/track"
             className="mt-5 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
           >
-            Verify on Track Page
-          </Link>
+            ট্র্যাকিং পেজে যান / Verify on Track Page
+</Link>
         </div>
       </div>
     );
@@ -97,8 +97,8 @@ export default async function ReceiptPage({
       <div className="mx-auto max-w-2xl">
         <div className="no-print mb-4 flex items-center justify-between text-xs text-slate-600">
           <Link href={`/track?ref=${payment.booking.referenceCode}&token=${trackingToken(payment.bookingId)}`} className="font-semibold hover:underline">
-            ← Back to Booking
-          </Link>
+            ← বুকিংয়ে ফিরুন / Back to Booking
+</Link>
           {authorizedStaff && (
             <Link href="/dashboard/finance" className="font-semibold text-brand-700 hover:underline">
               Finance Ledger
@@ -120,7 +120,7 @@ export default async function ReceiptPage({
                 </p>
               )}
               <p className="mt-1 text-xs text-slate-600">{payment.venue.address}</p>
-              <p className="text-xs text-slate-600">Phone: {payment.venue.phone}</p>
+              <p className="text-xs text-slate-600">Phone / ফোন: {payment.venue.phone}</p>
             </div>
             <div className="text-right">
               <div className="inline-block rounded-lg bg-brand-800 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">
@@ -130,7 +130,7 @@ export default async function ReceiptPage({
                 #{payment.receiptNumber}
               </div>
               <div className="text-xs text-slate-500">
-                Date: {dateTimeInDhaka(payment.paidAt)}
+                Date / তারিখ: {dateTimeInDhaka(payment.paidAt)}
               </div>
             </div>
           </div>
@@ -240,13 +240,13 @@ export default async function ReceiptPage({
           {/* Footer */}
           <div className="mt-10 flex items-end justify-between border-t border-slate-200 pt-6 text-xs text-slate-500">
             <div>
-              <p>Recorded by: <strong className="text-slate-700">{payment.recordedByName || "Venue Staff"}</strong></p>
-              <p className="mt-1">Payment paid directly to {payment.venue.name}.</p>
+              <p>Recorded by / গ্রহণকারী: <strong className="text-slate-700">{payment.recordedByName || "Venue Staff"}</strong></p>
+              <p className="mt-1">টাকা সরাসরি হলকে দেওয়া হয়েছে। Payment paid directly to {payment.venue.name}.</p>
               <p className="text-[10px] text-slate-400">Powered by VenueFlow · Bevelum IT</p>
             </div>
             <div className="w-40 border-t border-slate-400 pt-1 text-center font-medium text-slate-700">
-              Authorized Signature
-            </div>
+              অনুমোদিত স্বাক্ষর / Signature
+</div>
           </div>
         </article>
       </div>

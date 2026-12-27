@@ -10,6 +10,9 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { EVENT_LABELS, label, SLOT_LABELS, STATUS_LABELS } from "@/lib/i18n";
+import { translateError } from "@/lib/i18n-errors";
+import { useLang } from "@/lib/lang";
 import { formatBdt } from "@/lib/phone";
 import { describePolicy, type Instalment, type RefundPolicy } from "@/lib/booking-rules";
 import { dateTimeInDhaka, type PriceBreakdown } from "@/lib/pricing";
@@ -69,26 +72,34 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 function HoldCountdown({ until }: { until: string }) {
+  const { lang, L } = useLang();
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
+useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
   const minutes = Math.floor((new Date(until).getTime() - now) / 60_000);
   const left =
     minutes < 1
-      ? "less than a minute"
-      : `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h ${minutes % 60}m`;
-  return (
+      ? L("less than a minute", "এক মিনিটেরও কম সময়")
+      : L(
+          `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h ${minutes % 60}m`,
+          `${Math.floor(minutes / 1440)} দিন ${Math.floor((minutes % 1440) / 60)} ঘণ্টা ${minutes % 60} মিনিট`
+        );
+  const deadline =
+    lang === "bn"
+      ? `${new Date(until).toLocaleString("bn-BD", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })} (বাংলাদেশ সময়)`
+      : dateTimeInDhaka(until);
+return (
     <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-      This date is held for you for <strong>{left}</strong> more. Pay the advance before{" "}
-      {dateTimeInDhaka(until)} to keep it.
-      <span className="mt-0.5 block font-bn text-xs">এই সময়ের মধ্যে অগ্রিম না দিলে তারিখটি অন্যরা নিতে পারবেন।</span>
-    </div>
+      {L("This date is held for you for", "তারিখটি আপনার জন্য রাখা আছে আর")} <strong>{left}</strong>
+      {L(` more. Pay the advance before ${deadline} to keep it.`, `। ${deadline}-এর মধ্যে অগ্রিম না দিলে অন্যরা নিতে পারবেন।`)}
+</div>
   );
 }
 
 function TrackContent() {
+  const { lang, L } = useLang();
   const searchParams = useSearchParams();
   const initialRef = searchParams.get("ref") || "";
   const token = searchParams.get("token") || "";
@@ -109,12 +120,12 @@ function TrackContent() {
       const data = await res.json();
       if (!res.ok) {
         setBooking(null);
-        setError(data.error || "Booking not found.");
+        setError(data.error || "No booking found");
         return;
       }
       setBooking(data.booking);
     } catch {
-      setError("Network error while looking up booking.");
+      setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -129,14 +140,11 @@ function TrackContent() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <div className="text-center">
-        <h1 className="text-3xl font-bold text-slate-900">Track Your Booking</h1>
+        <h1 className="text-3xl font-bold text-slate-900">{L("Track Your Booking", "আপনার বুকিং দেখুন")}</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Enter your booking reference and the phone number you booked with to see your status and receipts.
+          {L("Enter your booking reference and the phone number you booked with to see your status and receipts.", "বুকিং রেফারেন্স ও যে ফোন নম্বর দিয়ে বুক করেছেন তা দিন। অবস্থা ও রসিদ দেখতে পাবেন।")}
         </p>
-        <p className="mt-1 font-bn text-xs text-slate-500">
-          বুকিং রেফারেন্স ও যে ফোন নম্বর দিয়ে বুক করেছেন তা দিন। স্ট্যাটাস ও রসিদ দেখতে পাবেন।
-        </p>
-      </div>
+</div>
 
       <form
         onSubmit={(e) => {
@@ -147,7 +155,7 @@ function TrackContent() {
       >
         <div className="grid gap-3 sm:grid-cols-12">
           <div className="sm:col-span-4">
-            <label className="text-xs font-semibold text-slate-700">Booking Reference</label>
+            <label className="text-xs font-semibold text-slate-700">{L("Booking Reference", "বুকিং রেফারেন্স")}</label>
             <input
               type="text"
               required
@@ -158,7 +166,7 @@ function TrackContent() {
             />
           </div>
           <div className="sm:col-span-5">
-            <label className="text-xs font-semibold text-slate-700">Phone Number</label>
+            <label className="text-xs font-semibold text-slate-700">{L("Phone Number", "ফোন নম্বর")}</label>
             <PhoneInput
               onChange={setPhone}
               className="mt-1 rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-brand-500"
@@ -171,7 +179,7 @@ function TrackContent() {
               className="flex h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-brand-700 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
             >
               <Search className="h-4 w-4" />
-              {loading ? "Checking..." : "Track"}
+              {loading ? L("Checking...", "দেখা হচ্ছে...") : L("Track", "দেখুন")}
             </button>
           </div>
         </div>
@@ -179,8 +187,8 @@ function TrackContent() {
 
       {error && (
         <div className="mt-6 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-          {error}
-        </div>
+          {translateError(error, lang)}
+</div>
       )}
 
       {booking && (
@@ -189,17 +197,17 @@ function TrackContent() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="font-mono text-xs text-slate-500">
-                  Reference: <strong className="text-slate-900">{booking.referenceCode}</strong>
+                  {L("Reference", "রেফারেন্স")}: <strong className="text-slate-900">{booking.referenceCode}</strong>
                 </div>
-                <h2 className="mt-1 text-xl font-bold text-slate-900">{booking.venue.name}</h2>
-                <p className="text-sm text-slate-600">{booking.hall.name} · {booking.venue.area}, {booking.venue.city}</p>
+                <h2 className="mt-1 text-xl font-bold text-slate-900">{(lang === "bn" && booking.venue.nameBn) || booking.venue.name}</h2>
+                <p className="text-sm text-slate-600">{(lang === "bn" && booking.hall.nameBn) || booking.hall.name} · {booking.venue.area}, {booking.venue.city}</p>
               </div>
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-bold ${
                   STATUS_BADGE[booking.status] || "bg-slate-100 text-slate-700"
                 }`}
               >
-                {booking.status.replace("_", " ")}
+                {label(STATUS_LABELS, booking.status, lang)}
               </span>
             </div>
 
@@ -207,27 +215,30 @@ function TrackContent() {
             {booking.status === "CANCELLED" && booking.cancelReason && (
               <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
                 {booking.refundDueAmount === null
-                  ? "Cancelled. No written refund rules were agreed, so please settle the refund with the hall."
-                  : `Rent refund by the agreed rules: ${formatBdt(booking.refundDueAmount)}. Refunded so far: ${formatBdt(booking.ledger.rentRefunded)}.`}
+                  ? L("Cancelled. No written refund rules were agreed, so please settle the refund with the hall.", "বাতিল হয়েছে। লিখিত ফেরতের নিয়ম ছিল না, তাই হলের সাথে কথা বলুন।")
+                  : L(
+                      `Rent refund by the agreed rules: ${formatBdt(booking.refundDueAmount)}. Refunded so far: ${formatBdt(booking.ledger.rentRefunded)}.`,
+                      `নিয়ম অনুযায়ী ভাড়া ফেরত: ${formatBdt(booking.refundDueAmount)}। এ পর্যন্ত ফেরত: ${formatBdt(booking.ledger.rentRefunded)}।`
+                    )}
               </div>
             )}
 
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
               <div>
-                <div className="text-xs text-slate-500">Event Date (Bangladesh time)</div>
+                <div className="text-xs text-slate-500">{L("Event Date (Bangladesh time)", "অনুষ্ঠানের তারিখ (বাংলাদেশ সময়)")}</div>
                 <div className="font-semibold text-slate-900">{booking.eventDate}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Slot</div>
-                <div className="font-semibold text-slate-900">{booking.timeSlot.replace("_", " ")}</div>
-                <div className="text-xs text-slate-500">{booking.slotHours} (Bangladesh time)</div>
+                <div className="text-xs text-slate-500">{L("Slot", "সময়")}</div>
+                <div className="font-semibold text-slate-900">{label(SLOT_LABELS, booking.timeSlot, lang)}</div>
+                <div className="text-xs text-slate-500">{booking.slotHours} {L("(Bangladesh time)", "(বাংলাদেশ সময়)")}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Event Type</div>
-                <div className="font-semibold text-slate-900">{booking.eventType}</div>
+                <div className="text-xs text-slate-500">{L("Event Type", "অনুষ্ঠানের ধরন")}</div>
+                <div className="font-semibold text-slate-900">{label(EVENT_LABELS, booking.eventType, lang)}</div>
               </div>
               <div>
-                <div className="text-xs text-slate-500">Guests</div>
+                <div className="text-xs text-slate-500">{L("Guests", "অতিথি")}</div>
                 <div className="font-semibold text-slate-900">{booking.guestCount}</div>
               </div>
             </div>
@@ -236,19 +247,19 @@ function TrackContent() {
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl border border-brand-200 bg-brand-50/70 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-brand-800">
-                  Venue Rent Summary
-                </div>
+                  {L("Venue Rent Summary", "ভাড়ার হিসাব")}
+</div>
                 <div className="mt-2 space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Total Rent Payable</span>
+                    <span className="text-slate-600">{L("Total Rent Payable", "মোট ভাড়া")}</span>
                     <strong>{formatBdt(booking.ledger.totalRentPayable)}</strong>
                   </div>
                   <div className="flex justify-between text-emerald-700">
-                    <span>Rent Paid</span>
+                    <span>{L("Rent Paid", "পরিশোধিত")}</span>
                     <strong>{formatBdt(booking.ledger.rentPaid)}</strong>
                   </div>
                   <div className="flex justify-between border-t border-brand-200 pt-1 text-rose-700">
-                    <span>Remaining Balance</span>
+                    <span>{L("Remaining Balance", "বাকি")}</span>
                     <strong>{formatBdt(booking.ledger.rentDue)}</strong>
                   </div>
                 </div>
@@ -256,19 +267,19 @@ function TrackContent() {
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-700">
-                  Refundable Security Deposit
-                </div>
+                  {L("Refundable Security Deposit", "ফেরতযোগ্য জামানত")}
+</div>
                 <div className="mt-2 space-y-1 text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Deposit Required</span>
+                    <span className="text-slate-600">{L("Deposit Required", "জামানত লাগবে")}</span>
                     <strong>{formatBdt(booking.ledger.securityDepositRequired)}</strong>
                   </div>
                   <div className="flex justify-between text-slate-800">
-                    <span>Currently Held</span>
+                    <span>{L("Currently Held", "এখন জমা আছে")}</span>
                     <strong>{formatBdt(booking.ledger.depositHeld)}</strong>
                   </div>
                   <div className="flex justify-between text-slate-600">
-                    <span>Refunded</span>
+                    <span>{L("Refunded", "ফেরত দেওয়া হয়েছে")}</span>
                     <strong>{formatBdt(booking.ledger.depositRefunded)}</strong>
                   </div>
                 </div>
@@ -278,33 +289,33 @@ function TrackContent() {
             <div className="mt-3 grid items-start gap-3 text-sm sm:grid-cols-2">
               {booking.breakdown && (
                 <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
-                  <h3 className="mb-2 font-bold text-slate-900">Price details</h3>
-                  <PriceLines breakdown={booking.breakdown} lang="en" />
+                  <h3 className="mb-2 font-bold text-slate-900">{L("Price details", "দামের বিবরণ")}</h3>
+                  <PriceLines breakdown={booking.breakdown} lang={lang} />
                   {booking.quoteUrl && (
                     <Link href={booking.quoteUrl} className="mt-2 inline-block font-bn font-semibold text-brand-700 hover:underline">
-                      বাংলা কোটেশন দেখুন
-                    </Link>
+                      {L("View quotation (Bangla)", "কোটেশন দেখুন")}
+</Link>
                   )}
                 </div>
               )}
               {booking.instalments.length > 0 && (
                 <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
-                  <h3 className="mb-2 font-bold text-slate-900">Payment plan (Bangladesh time)</h3>
+                  <h3 className="mb-2 font-bold text-slate-900">{L("Payment plan (Bangladesh time)", "কিস্তির তারিখ (বাংলাদেশ সময়)")}</h3>
                   {booking.instalments.map((i, n) => (
                     <div key={n} className="flex justify-between gap-3 py-0.5">
                       <span>
-                        {n + 1}. by {i.dueDate}
+                        {n + 1}. {L("by", "শেষ তারিখ")} {i.dueDate}
                       </span>
-                      <span>{i.remaining === 0 ? `${formatBdt(i.amount)}, paid` : `${formatBdt(i.remaining)} to pay`}</span>
+                      <span>{i.remaining === 0 ? `${formatBdt(i.amount)}, ${L("paid", "পরিশোধিত")}` : `${formatBdt(i.remaining)} ${L("to pay", "বাকি")}`}</span>
                     </div>
                   ))}
                 </div>
               )}
               {booking.policy && (
                 <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
-                  <h3 className="mb-2 font-bold text-slate-900">Agreed refund rules</h3>
+                  <h3 className="mb-2 font-bold text-slate-900">{L("Agreed refund rules", "ফেরতের নিয়ম")}</h3>
                   <ul className="list-disc space-y-0.5 pl-4 text-xs">
-                    {describePolicy(booking.policy, "en").map((line) => (
+                    {describePolicy(booking.policy, lang).map((line) => (
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
@@ -317,12 +328,12 @@ function TrackContent() {
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
                   <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                  Payment Receipts ({booking.payments.length})
-                </h3>
+                  {L("Payment Receipts", "পেমেন্ট রসিদ")} ({booking.payments.length})
+</h3>
               </div>
 
               {booking.payments.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-500">No payments recorded yet.</p>
+                <p className="mt-3 text-sm text-slate-500">{L("No payments recorded yet.", "এখনো কোনো পেমেন্ট নেই।")}</p>
               ) : (
                 <div className="mt-3 space-y-2.5">
                   {booking.payments.map((p) => (
@@ -335,9 +346,9 @@ function TrackContent() {
                           {p.receiptNumber}
                         </div>
                         <div className="text-xs text-slate-600">
-                          {p.isReversal && "Correction: "}
-                          {PAYMENT_CATEGORY_LABELS[p.category]?.en || p.category} ·{" "}
-                          {PAYMENT_METHOD_LABELS[p.method]?.en || p.method}
+                          {p.isReversal && L("Correction: ", "সংশোধন: ")}
+                          {PAYMENT_CATEGORY_LABELS[p.category]?.[lang] || p.category} ·{" "}
+                          {PAYMENT_METHOD_LABELS[p.method]?.[lang] || p.method}
                           {p.transactionRef ? ` (${p.transactionRef})` : ""}
                         </div>
                       </div>
@@ -348,8 +359,8 @@ function TrackContent() {
                           className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
                         >
                           <FileText className="h-3.5 w-3.5" />
-                          PDF Receipt
-                        </Link>
+                          {L("PDF Receipt", "রসিদ")}
+</Link>
                       </div>
                     </div>
                   ))}
@@ -365,14 +376,14 @@ function TrackContent() {
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
               >
                 <MessageCircle className="h-4 w-4" />
-                Message Venue on WhatsApp
-              </a>
+                {L("Message Venue on WhatsApp", "হোয়াটসঅ্যাপে হলকে লিখুন")}
+</a>
               <Link
                 href={`/v/${booking.venue.slug}`}
                 className="inline-flex items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
-                View Venue Page
-              </Link>
+                {L("View Venue Page", "হলের পেজ দেখুন")}
+</Link>
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
+import { translateError } from "@/lib/i18n-errors";
 const input = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm";
 
 export function DataRequestForm({ lang }: { lang: "en" | "bn" }) {
@@ -30,7 +30,7 @@ export function DataRequestForm({ lang }: { lang: "en" | "bn" }) {
       <input name="name" required maxLength={100} aria-label={L("Your name", "আপনার নাম")} placeholder={L("Your name", "আপনার নাম")} className={input} />
       <input name="phone" type="tel" required aria-label={L("Phone used for booking", "বুকিংয়ে দেওয়া ফোন")} placeholder={L("Phone used for booking (+ for abroad)", "বুকিংয়ে দেওয়া ফোন (বিদেশ হলে + সহ)")} className={input} />
       <textarea name="note" rows={2} maxLength={500} aria-label={L("Anything else", "আর কিছু")} placeholder={L("Anything else (optional)", "আর কিছু (ঐচ্ছিক)")} className={input} />
-      {state.error && <p role="alert" className="text-sm text-rose-700">{state.error}</p>}
+      {state.error && <p role="alert" className="text-sm text-rose-700">{translateError(state.error, lang)}</p>}
       <button type="submit" disabled={state.sending} className="rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
         {L("Send request", "অনুরোধ পাঠান")}
       </button>

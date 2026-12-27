@@ -1,5 +1,7 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
+import { translateError } from "@/lib/i18n-errors";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import {
@@ -35,9 +37,10 @@ function useSave(url: string) {
       setState({ saving: false, error: "Network error. Please try again.", saved: false });
     }
   }
+  const { L, lang } = useLang();
   const status = (
     <span role="status" className={`text-xs font-medium ${state.error ? "text-rose-700" : "text-emerald-700"}`}>
-      {state.error || (state.saved ? "Saved." : "")}
+      {state.error ? translateError(state.error, lang) : state.saved ? L("Saved.", "রাখা হয়েছে।") : ""}
     </span>
   );
   return { save, saving: state.saving, status };
@@ -62,6 +65,7 @@ export interface HallSettings extends SlotTimes {
 }
 
 export function HallFactsForm({ hall }: { hall: HallSettings }) {
+  const { L } = useLang();
   const { save, saving, status } = useSave("/api/dashboard/halls");
   const [facts, setFacts] = useState(() => parseFacts(hall.factsJson));
   const [server, setServer] = useState(hall);
@@ -70,7 +74,7 @@ export function HallFactsForm({ hall }: { hall: HallSettings }) {
 
   return (
     <details className="rounded-xl border border-slate-200 bg-white p-3">
-      <summary className="cursor-pointer text-xs font-semibold text-brand-800">Hall details for families</summary>
+      <summary className="cursor-pointer text-xs font-semibold text-brand-800">{L("Hall details for families", "পরিবারের জন্য হলের তথ্য")}</summary>
       <form
         className="mt-3 space-y-3"
         onSubmit={async (e) => {
@@ -79,17 +83,17 @@ export function HallFactsForm({ hall }: { hall: HallSettings }) {
           if (data) setServer(data.hall);
         }}
       >
-        <p className="text-xs text-slate-500">VenueFlow checks these answers. Changing one removes its verification.</p>
+        <p className="text-xs text-slate-500">{L("VenueFlow checks these answers. Changing one removes its verification.", "VenueFlow এই উত্তরগুলো যাচাই করে। কোনোটি বদলালে তার যাচাই মুছে যায়।")}</p>
         {HALL_FACTS.map((f) => {
           const set = (value: string) => setFacts((all) => ({ ...all, [f.key]: value }));
           return (
             <label key={f.key} className={`block ${label}`}>
-              {f.label}
+              {L(f.label, f.labelBn)}
               {f.type === "yesno" ? (
                 <select className={input} value={facts[f.key] ?? ""} onChange={(e) => set(e.target.value)}>
-                  <option value="">Not stated</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
+                  <option value="">{L("Not stated", "জানানো হয়নি")}</option>
+                  <option value="yes">{L("Yes", "আছে")}</option>
+                  <option value="no">{L("No", "নেই")}</option>
                 </select>
               ) : (
                 <input
@@ -102,14 +106,14 @@ export function HallFactsForm({ hall }: { hall: HallSettings }) {
                 />
               )}
               {dates[f.key] && (facts[f.key] ?? "") === saved[f.key] && (
-                <span className="text-emerald-700">Verified {checkedOn(dates[f.key])}</span>
+                <span className="text-emerald-700">{L("Verified", "ভেরিফায়েড")} {checkedOn(dates[f.key])}</span>
               )}
             </label>
           );
         })}
         <div className="flex items-center gap-3">
           <button type="submit" disabled={saving} className={saveBtn}>
-            {saving ? "Saving..." : "Save details"}
+            {saving ? L("Saving...", "রাখা হচ্ছে...") : L("Save details", "তথ্য রাখুন")}
           </button>
           {status}
         </div>
@@ -119,6 +123,7 @@ export function HallFactsForm({ hall }: { hall: HallSettings }) {
 }
 
 export function HallBookingSettings({ hall }: { hall: HallSettings }) {
+  const { L } = useLang();
   const { save, saving, status } = useSave("/api/dashboard/halls");
   const [form, setForm] = useState(hall);
   const [charges, setCharges] = useState<HallCharge[]>(() => parseCharges(hall.chargesJson));
@@ -127,7 +132,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
 
   return (
     <details className="rounded-xl border border-slate-200 bg-white p-3">
-      <summary className="cursor-pointer text-xs font-semibold text-brand-800">Slot times, hold and extra charges</summary>
+      <summary className="cursor-pointer text-xs font-semibold text-brand-800">{L("Slot times, hold and extra charges", "সময়সূচি, হোল্ড ও বাড়তি খরচ")}</summary>
       <form
         className="mt-3 space-y-3"
         onSubmit={(e) => {
@@ -144,10 +149,10 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              ["dayStart", "Day starts"],
-              ["dayEnd", "Day ends"],
-              ["nightStart", "Night starts"],
-              ["nightEnd", "Night ends"],
+              ["dayStart", L("Day starts", "দিন শুরু")],
+              ["dayEnd", L("Day ends", "দিন শেষ")],
+              ["nightStart", L("Night starts", "রাত শুরু")],
+              ["nightEnd", L("Night ends", "রাত শেষ")],
             ] as const
           ).map(([key, text]) => (
             <label key={key} className={label}>
@@ -164,7 +169,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
         </div>
         <div className="grid grid-cols-1 gap-2">
           <label className={label}>
-            Cleaning gap (minutes)
+            {L("Cleaning gap (minutes)", "পরিষ্কারের বিরতি (মিনিট)")}
             <input
               type="number"
               required
@@ -176,7 +181,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
             />
           </label>
           <label className={label}>
-            Hold a date for (hours)
+            {L("Hold a date for (hours)", "তারিখ হোল্ড থাকবে (ঘণ্টা)")}
             <input
               type="number"
               required
@@ -188,11 +193,11 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
             />
           </label>
           <label className={label}>
-            Food per plate, estimate (BDT)
+            {L("Food per plate, estimate (BDT)", "প্রতি প্লেট খাবারের আনুমানিক দাম (টাকা)")}
             <input
               type="number"
               min={0}
-              placeholder="Not shown"
+              placeholder={L("Not shown", "দেখানো হবে না")}
               value={form.plateCostEstimate ?? ""}
               onChange={(e) => setForm({ ...form, plateCostEstimate: e.target.value ? Number(e.target.value) : null })}
               className={input}
@@ -201,13 +206,13 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
         </div>
         <fieldset className="space-y-2">
           <legend className="text-xs font-semibold text-slate-800">
-            Extra charges, such as generator fuel, tables and chairs, cleaning
+            {L("Extra charges, such as generator fuel, tables and chairs, cleaning", "বাড়তি খরচ, যেমন জেনারেটরের জ্বালানি, টেবিল-চেয়ার, পরিষ্কার")}
           </legend>
           {charges.map((c) => (
             <div key={c.id} className="flex flex-wrap items-center gap-2">
               <input
                 required
-                aria-label="Charge name"
+                aria-label={L("Charge name", "খরচের নাম")}
                 placeholder="জেনারেটর ও তেল"
                 value={c.label}
                 onChange={(e) => setCharge(c.id, { label: e.target.value })}
@@ -217,7 +222,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
                 type="number"
                 required
                 min={0}
-                aria-label="Amount in BDT"
+                aria-label={L("Amount in BDT", "টাকার পরিমাণ")}
                 value={c.amount}
                 onChange={(e) => setCharge(c.id, { amount: Number(e.target.value) })}
                 className={`${input} mt-0 !w-28`}
@@ -228,7 +233,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
                   checked={c.optional}
                   onChange={(e) => setCharge(c.id, { optional: e.target.checked })}
                 />
-                Customer chooses
+                {L("Customer chooses", "গ্রাহক বাছাই করেন")}
               </label>
               <RemoveButton name={c.label || "charge"} onClick={() => setCharges(charges.filter((x) => x.id !== c.id))} />
             </div>
@@ -240,12 +245,12 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
               setCharges([...charges, { id: `c${Date.now()}`, label: "", amount: 0, optional: false }])
             }
           >
-            <Plus className="h-3.5 w-3.5" /> Add charge
+            <Plus className="h-3.5 w-3.5" /> {L("Add charge", "খরচ যোগ করুন")}
           </button>
         </fieldset>
         <div className="flex items-center gap-3">
           <button type="submit" disabled={saving} className={saveBtn}>
-            Save {hall.name}
+            {L("Save", "রাখুন")} {hall.name}
           </button>
           {status}
         </div>
@@ -269,6 +274,7 @@ const BLANK_POLICY: RefundPolicy = {
 };
 
 export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
+  const { L } = useLang();
   const { save, saving, status } = useSave("/api/dashboard/venue");
   const [vatIncluded, setVatIncluded] = useState(venue.pricesIncludeVat);
   const [quoteDays, setQuoteDays] = useState(venue.quoteValidDays);
@@ -290,7 +296,7 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
         required
         min={0}
         max={100}
-        aria-label="Percent"
+        aria-label={L("Percent", "শতাংশ")}
         value={percent}
         onChange={(e) => change({ percent: Number(e.target.value) })}
         className={`${input} mt-0 !w-20`}
@@ -301,12 +307,12 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
         required
         min={0}
         max={730}
-        aria-label="Days before the event"
+        aria-label={L("Days before the event", "অনুষ্ঠানের কত দিন আগে")}
         value={daysBefore}
         onChange={(e) => change({ daysBefore: Number(e.target.value) })}
         className={`${input} mt-0 !w-20`}
       />
-      days before the event
+      {L("days before the event", "দিন আগে (অনুষ্ঠানের)")}
       <RemoveButton name={`${percent}% row`} onClick={remove} />
     </div>
   );
@@ -325,19 +331,19 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
       }}
     >
       <div>
-        <h2 className="text-lg font-bold text-slate-900">Refund rules, instalments and VAT</h2>
+        <h2 className="text-lg font-bold text-slate-900">{L("Refund rules, instalments and VAT", "ফেরতের নিয়ম, কিস্তি ও ভ্যাট")}</h2>
         <p className="text-sm text-slate-600">
-          Changes apply to new bookings only. Every booking keeps the rules it was made with.
+          {L("Changes apply to new bookings only. Every booking keeps the rules it was made with.", "বদল শুধু নতুন বুকিংয়ে খাটবে। আগের বুকিং তার নিয়মেই থাকবে।")}
         </p>
       </div>
 
       <div className="flex flex-wrap items-end gap-5">
         <label className="flex items-center gap-2 text-sm text-slate-800">
           <input type="checkbox" checked={vatIncluded} onChange={(e) => setVatIncluded(e.target.checked)} />
-          Listed prices already include VAT
+          {L("Listed prices already include VAT", "তালিকার দামে ভ্যাট ধরা আছে")}
         </label>
         <label className={label}>
-          Quotation valid for (days)
+          {L("Quotation valid for (days)", "কোটেশনের মেয়াদ (দিন)")}
           <input
             type="number"
             required
@@ -351,7 +357,7 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-bold text-slate-800">Cancellation and refund</legend>
+        <legend className="text-sm font-bold text-slate-800">{L("Cancellation and refund", "বাতিল ও ফেরত")}</legend>
         {policy ? (
           <>
             {policy.tiers.map((t, i) =>
@@ -359,7 +365,7 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
                 i,
                 t.percent,
                 t.daysBefore,
-                "% of paid rent back if cancelled at least",
+                L("% of paid rent back if cancelled at least", "% পরিশোধিত ভাড়া ফেরত, বাতিল করলে অন্তত"),
                 (patch) =>
                   setPolicy({ ...policy, tiers: policy.tiers.map((x, n) => (n === i ? { ...x, ...patch } : x)) }),
                 () => setPolicy({ ...policy, tiers: policy.tiers.filter((_, n) => n !== i) })
@@ -370,14 +376,14 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
               className={addBtn}
               onClick={() => setPolicy({ ...policy, tiers: [...policy.tiers, { daysBefore: 30, percent: 50 }] })}
             >
-              <Plus className="h-3.5 w-3.5" /> Add refund step
+              <Plus className="h-3.5 w-3.5" /> {L("Add refund step", "ফেরতের ধাপ যোগ করুন")}
             </button>
-            <p className="text-xs text-slate-600">A cancellation later than every step gets no rent back.</p>
+            <p className="text-xs text-slate-600">{L("A cancellation later than every step gets no rent back.", "সব ধাপের পরে বাতিল করলে ভাড়া ফেরত নেই।")}</p>
             <div className="flex flex-wrap gap-5">
               {(
                 [
-                  ["venueCancelPercent", "If the hall cancels (% back)"],
-                  ["disasterPercent", "Flood, curfew or disaster (% back)"],
+                  ["venueCancelPercent", L("If the hall cancels (% back)", "হল বাতিল করলে (% ফেরত)")],
+                  ["disasterPercent", L("Flood, curfew or disaster (% back)", "বন্যা, কারফিউ বা দুর্যোগে (% ফেরত)")],
                 ] as const
               ).map(([key, text]) => (
                 <label key={key} className={label}>
@@ -400,31 +406,31 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
                 checked={policy.freeDisasterReschedule}
                 onChange={(e) => setPolicy({ ...policy, freeDisasterReschedule: e.target.checked })}
               />
-              Free date change after a disaster
+              {L("Free date change after a disaster", "দুর্যোগের পর বিনা খরচে তারিখ বদল")}
             </label>
             <button type="button" className="text-xs font-semibold text-rose-700 hover:underline" onClick={() => setPolicy(null)}>
-              Remove written rules
+              {L("Remove written rules", "লিখিত নিয়ম মুছুন")}
             </button>
           </>
         ) : (
           <div className="text-sm text-slate-600">
-            No written rules yet. Customers are told to ask you.{" "}
+            {L("No written rules yet. Customers are told to ask you.", "এখনো লিখিত নিয়ম নেই। গ্রাহককে আপনার কাছে জেনে নিতে বলা হয়।")}{" "}
             <button type="button" className={addBtn} onClick={() => setPolicy(BLANK_POLICY)}>
-              Write rules
+              {L("Write rules", "নিয়ম লিখুন")}
             </button>
           </div>
         )}
       </fieldset>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-bold text-slate-800">Payment plan</legend>
-        {plan.length === 0 && <p className="text-sm text-slate-600">No plan. The rent has no due dates.</p>}
+        <legend className="text-sm font-bold text-slate-800">{L("Payment plan", "কিস্তির পরিকল্পনা")}</legend>
+        {plan.length === 0 && <p className="text-sm text-slate-600">{L("No plan. The rent has no due dates.", "পরিকল্পনা নেই। ভাড়ার কোনো শেষ তারিখ নেই।")}</p>}
         {plan.map((p, i) =>
           pairRow(
             i,
             p.percent,
             p.daysBefore,
-            "% of the rent due",
+            L("% of the rent due", "% ভাড়া দিতে হবে"),
             (patch) => setPlan(plan.map((x, n) => (n === i ? { ...x, ...patch } : x))),
             () => setPlan(plan.filter((_, n) => n !== i))
           )
@@ -434,16 +440,16 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
           className={addBtn}
           onClick={() => setPlan([...plan, { percent: Math.max(1, 100 - planTotal), daysBefore: 7 }])}
         >
-          <Plus className="h-3.5 w-3.5" /> Add instalment
+          <Plus className="h-3.5 w-3.5" /> {L("Add instalment", "কিস্তি যোগ করুন")}
         </button>
         {plan.length > 0 && planTotal !== 100 && (
-          <p className="text-xs font-medium text-rose-700">The instalments add up to {planTotal}%. They must make 100%.</p>
+          <p className="text-xs font-medium text-rose-700">{L("The instalments add up to", "কিস্তির যোগফল")} {planTotal}{L("%. They must make 100%.", "%। মোট 100% হতে হবে।")}</p>
         )}
       </fieldset>
 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={saving} className={saveBtn}>
-          Save rules
+          {L("Save rules", "নিয়ম রাখুন")}
         </button>
         {status}
       </div>

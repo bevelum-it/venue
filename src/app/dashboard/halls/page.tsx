@@ -1,5 +1,8 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
+import { translateError } from "@/lib/i18n-errors";
+import { EVENT_LABELS, SLOT_LABELS } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { ImagePlus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { HallBookingSettings, HallFactsForm, HallSettings, VenueRules, VenueRuleSettings } from "@/components/BookingSettings";
@@ -63,6 +66,7 @@ async function uploadImageFile(file: File): Promise<string> {
 }
 
 export default function DashboardHallsPage() {
+  const { L, lang, tr } = useLang();
   const [venue, setVenue] = useState<VenueProfile | null>(null);
   const [halls, setHalls] = useState<HallItem[]>([]);
   const [packages, setPackages] = useState<PackageItem[]>([]);
@@ -106,10 +110,10 @@ export default function DashboardHallsPage() {
     });
     if (!res.ok) {
       const data = await res.json();
-      setErr(data.error || "Could not save venue settings.");
+      setErr(data.error || L("Could not save venue settings.", "ভেন্যু সেটিংস রাখা গেল না।"));
       return;
     }
-    setMsg("Venue profile, photos & pricing visibility saved.");
+    setMsg(L("Venue profile, photos & pricing visibility saved.", "ভেন্যুর তথ্য, ছবি ও দাম দেখানোর নিয়ম রাখা হয়েছে।"));
   }
 
   async function handleCoverUpload(file: File) {
@@ -126,9 +130,9 @@ export default function DashboardHallsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ coverImageUrl: url }),
       });
-      setMsg("Cover image uploaded and saved.");
+      setMsg(L("Cover image uploaded and saved.", "কভার ছবি আপলোড ও সংরক্ষণ হয়েছে।"));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed.");
+      setErr(e instanceof Error ? e.message : L("Upload failed.", "আপলোড হয়নি।"));
     } finally {
       setUploadingKey(null);
     }
@@ -149,9 +153,9 @@ export default function DashboardHallsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ galleryJson: nextJson }),
       });
-      setMsg("Photo added to venue gallery.");
+      setMsg(L("Photo added to venue gallery.", "গ্যালারিতে ছবি যোগ হয়েছে।"));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed.");
+      setErr(e instanceof Error ? e.message : L("Upload failed.", "আপলোড হয়নি।"));
     } finally {
       setUploadingKey(null);
     }
@@ -167,7 +171,7 @@ export default function DashboardHallsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ galleryJson: nextJson }),
     });
-    setMsg("Gallery photo removed.");
+    setMsg(L("Gallery photo removed.", "ছবিটি সরানো হয়েছে।"));
   }
 
   async function handleHallPhotoUpload(hall: HallItem, file: File) {
@@ -185,12 +189,12 @@ export default function DashboardHallsPage() {
       });
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error || "Could not update hall images.");
+        throw new Error(data.error || L("Could not update hall images.", "হলের ছবি বদলানো গেল না।"));
       }
-      setMsg(`Uploaded photo to ${hall.name}.`);
+      setMsg(L(`Uploaded photo to ${hall.name}.`, `${hall.name}-এ ছবি আপলোড হয়েছে।`));
       loadAll();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed.");
+      setErr(e instanceof Error ? e.message : L("Upload failed.", "আপলোড হয়নি।"));
     } finally {
       setUploadingKey(null);
     }
@@ -204,7 +208,7 @@ export default function DashboardHallsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: hall.id, images: nextImages }),
     });
-    setMsg(`Removed photo from ${hall.name}.`);
+    setMsg(L(`Removed photo from ${hall.name}.`, `${hall.name} থেকে ছবি সরানো হয়েছে।`));
     loadAll();
   }
 
@@ -214,9 +218,9 @@ export default function DashboardHallsPage() {
     try {
       const url = await uploadImageFile(file);
       setHallForm((prev) => ({ ...prev, imageUrl: url }));
-      setMsg("Photo uploaded for the new hall. Click Add Hall to save.");
+      setMsg(L("Photo uploaded for the new hall. Click Add Hall to save.", "নতুন হলের ছবি আপলোড হয়েছে। রাখতে 'হল যোগ' চাপুন।"));
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Upload failed.");
+      setErr(e instanceof Error ? e.message : L("Upload failed.", "আপলোড হয়নি।"));
     } finally {
       setUploadingKey(null);
     }
@@ -234,7 +238,7 @@ export default function DashboardHallsPage() {
       body: JSON.stringify({ specialDatesJson: updatedJson }),
     });
     setNewLognoDate("");
-    setMsg(`Marked ${newLognoDate} as a Logno surcharge date.`);
+    setMsg(L(`Marked ${newLognoDate} as a Logno surcharge date.`, `${newLognoDate} লগ্ন তারিখ হিসেবে রাখা হয়েছে।`));
   }
 
   function editHall(hall: HallItem) {
@@ -262,10 +266,10 @@ export default function DashboardHallsPage() {
     });
     if (!res.ok) {
       const data = await res.json();
-      setErr(data.error || "Could not save the hall.");
+      setErr(data.error || L("Could not save the hall.", "হলটি রাখা গেল না।"));
       return;
     }
-    setMsg(editingHallId ? "Hall updated." : "New hall added.");
+    setMsg(editingHallId ? L("Hall updated.", "হল হালনাগাদ হয়েছে।") : L("New hall added.", "নতুন হল যোগ হয়েছে।"));
     resetHallForm();
     loadAll();
   }
@@ -281,11 +285,11 @@ export default function DashboardHallsPage() {
     });
     if (!res.ok) {
       const data = await res.json();
-      setErr(data.error || "Could not add the package.");
+      setErr(data.error || L("Could not add the package.", "প্যাকেজ যোগ করা গেল না।"));
       return;
     }
     setNewPkg(EMPTY_PACKAGE);
-    setMsg("Event package created.");
+    setMsg(L("Event package created.", "প্যাকেজ তৈরি হয়েছে।"));
     loadAll();
   }
 
@@ -294,7 +298,7 @@ export default function DashboardHallsPage() {
     loadAll();
   }
 
-  if (!venue) return <div className="p-8 text-sm text-slate-500">Loading settings...</div>;
+  if (!venue) return <div className="p-8 text-sm text-slate-500">{L("Loading settings...", "সেটিংস লোড হচ্ছে...")}</div>;
 
   const specialMap = { ...((venue.specialDatesJson ?? {}) as Record<string, string>) };
   const gallery = asList<string>(venue.galleryJson);
@@ -302,16 +306,16 @@ export default function DashboardHallsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Halls, Pricing & Venue Settings</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{L("Halls, Pricing & Venue Settings", "হল, দাম ও ভেন্যু সেটিংস")}</h1>
         <p className="text-sm text-slate-600">
-          Upload venue cover & hall photos, configure price visibility, VAT, security deposits, Logno dates, halls, and packages.
+          {L("Upload venue cover & hall photos, configure price visibility, VAT, security deposits, Logno dates, halls, and packages.", "ভেন্যু ও হলের ছবি দিন; দাম দেখানো, ভ্যাট, জামানত, লগ্ন তারিখ, হল ও প্যাকেজ ঠিক করুন।")}
         </p>
       </div>
 
       {err && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
-          {err}
-        </div>
+          {translateError(err, lang)}
+</div>
       )}
       {msg && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
@@ -324,10 +328,10 @@ export default function DashboardHallsPage() {
         onSubmit={saveVenue}
         className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       >
-        <h2 className="text-lg font-bold text-slate-900">Venue Profile & Pricing Rules</h2>
+        <h2 className="text-lg font-bold text-slate-900">{L("Venue Profile & Pricing Rules", "ভেন্যুর তথ্য ও দামের নিয়ম")}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs font-medium text-slate-700">
-            Venue Name (English)
+            {L("Venue Name (English)", "ভেন্যুর নাম (ইংরেজি)")}
             <input
               value={venue.name}
               onChange={(e) => setVenue({ ...venue, name: e.target.value })}
@@ -343,19 +347,19 @@ export default function DashboardHallsPage() {
             />
           </label>
           <label className="text-xs font-medium text-slate-700">
-            Public Price Visibility
+            {L("Public Price Visibility", "পাবলিক পেজে দাম দেখানো")}
             <select
               value={venue.priceVisibility}
               onChange={(e) => setVenue({ ...venue, priceVisibility: e.target.value })}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
-              <option value="EXACT">Show Exact Prices</option>
-              <option value="STARTING_FROM">Show Starting Price Only</option>
-              <option value="QUOTE_ON_REQUEST">Quote on Request</option>
+              <option value="EXACT">{L("Show Exact Prices", "সঠিক দাম দেখান")}</option>
+              <option value="STARTING_FROM">{L("Show Starting Price Only", "শুধু শুরুর দাম দেখান")}</option>
+              <option value="QUOTE_ON_REQUEST">{L("Quote on Request", "চাইলে কোটেশন")}</option>
             </select>
           </label>
           <label className="text-xs font-medium text-slate-700">
-            Default Security Deposit (BDT)
+            {L("Default Security Deposit (BDT)", "সাধারণ জামানত (টাকা)")}
             <input
               type="number"
               value={venue.defaultSecurityDeposit}
@@ -366,7 +370,7 @@ export default function DashboardHallsPage() {
             />
           </label>
           <label className="text-xs font-medium text-slate-700">
-            VAT (%)
+            {L("VAT (%)", "ভ্যাট (%)")}
             <input
               type="number"
               step="0.5"
@@ -376,7 +380,7 @@ export default function DashboardHallsPage() {
             />
           </label>
           <label className="text-xs font-medium text-slate-700">
-            Operating Hours
+            {L("Operating Hours", "খোলা থাকার সময়")}
             <input
               value={venue.operatingHours}
               onChange={(e) => setVenue({ ...venue, operatingHours: e.target.value })}
@@ -389,14 +393,14 @@ export default function DashboardHallsPage() {
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-bold text-slate-800">Venue Cover Image</div>
+              <div className="text-xs font-bold text-slate-800">{L("Venue Cover Image", "ভেন্যুর কভার ছবি")}</div>
               <div className="text-[11px] text-slate-500">
-                Displayed on search cards and your public microsite hero banner. (JPG, PNG, WEBP up to 4 MB)
+                {L("Displayed on search cards and your public microsite hero banner. (JPG, PNG, WEBP up to 4 MB)", "সার্চ কার্ড ও পাবলিক পেজের ওপরে দেখায়। (JPG, PNG, WEBP, সর্বোচ্চ 4 MB)")}
               </div>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800">
               <ImagePlus className="h-3.5 w-3.5" />
-              {uploadingKey === "cover" ? "Uploading..." : "Upload Cover"}
+              {uploadingKey === "cover" ? L("Uploading...", "আপলোড হচ্ছে...") : L("Upload Cover", "কভার আপলোড")}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
@@ -414,12 +418,12 @@ export default function DashboardHallsPage() {
             {venue.coverImageUrl && (
               <img
                 src={venue.coverImageUrl}
-                alt="Venue cover preview"
+                alt={L("Venue cover preview", "কভার ছবির নমুনা")}
                 className="h-24 w-44 rounded-xl border border-slate-200 object-cover"
               />
             )}
             <input
-              placeholder="Or paste cover image URL (https://...)"
+              placeholder={L("Or paste cover image URL (https://...)", "বা কভার ছবির লিংক দিন (https://...)")}
               value={venue.coverImageUrl || ""}
               onChange={(e) => setVenue({ ...venue, coverImageUrl: e.target.value })}
               className="flex-1 min-w-[240px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
@@ -432,15 +436,15 @@ export default function DashboardHallsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-xs font-bold text-slate-800">
-                Venue Photo Gallery ({gallery.length})
+                {L("Venue Photo Gallery (", "ভেন্যুর ছবির গ্যালারি (")}{gallery.length})
               </div>
               <div className="text-[11px] text-slate-500">
-                Upload real event & hall photographs shown in your microsite gallery.
+                {L("Upload real event & hall photographs shown in your microsite gallery.", "অনুষ্ঠান ও হলের আসল ছবি দিন, পাবলিক পেজে দেখাবে।")}
               </div>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
               <ImagePlus className="h-3.5 w-3.5" />
-              {uploadingKey === "gallery" ? "Uploading..." : "Add Gallery Photo"}
+              {uploadingKey === "gallery" ? L("Uploading...", "আপলোড হচ্ছে...") : L("Add Gallery Photo", "গ্যালারিতে ছবি দিন")}
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
@@ -463,7 +467,7 @@ export default function DashboardHallsPage() {
                     type="button"
                     onClick={() => removeGalleryPhoto(i)}
                     className="absolute right-1.5 top-1.5 rounded-full bg-rose-600 p-1 text-white shadow hover:bg-rose-700"
-                    title="Remove photo"
+                    title={L("Remove photo", "ছবি সরান")}
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -471,13 +475,13 @@ export default function DashboardHallsPage() {
               ))}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No gallery photos uploaded yet.</p>
+            <p className="text-xs text-slate-500">{L("No gallery photos uploaded yet.", "এখনো কোনো ছবি নেই।")}</p>
           )}
         </div>
 
         {/* Logno Dates */}
         <div className="rounded-xl bg-slate-50 p-4">
-          <div className="text-xs font-bold text-slate-800">Logno / Peak Special Dates</div>
+          <div className="text-xs font-bold text-slate-800">{L("Logno / Peak Special Dates", "লগ্ন / পিক বিশেষ তারিখ")}</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {Object.entries(specialMap).map(([dt, tag]) => (
               <span
@@ -500,7 +504,7 @@ export default function DashboardHallsPage() {
               onClick={addLognoDate}
               className="rounded-xl bg-gold-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-gold-700"
             >
-              Mark as Logno Date
+              {L("Mark as Logno Date", "লগ্ন তারিখ করুন")}
             </button>
           </div>
         </div>
@@ -509,7 +513,7 @@ export default function DashboardHallsPage() {
           type="submit"
           className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
         >
-          <Save className="h-4 w-4" /> Save Venue Settings
+          <Save className="h-4 w-4" /> {L("Save Venue Settings", "ভেন্যু সেটিংস রাখুন")}
         </button>
       </form>
 
@@ -517,7 +521,7 @@ export default function DashboardHallsPage() {
 
       {/* Halls List + Photo Uploads + Add */}
       <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-900">Convention Halls ({halls.length})</h2>
+        <h2 className="text-lg font-bold text-slate-900">{L("Convention Halls (", "কনভেনশন হল (")}{halls.length})</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {halls.map((h) => {
             const imgs = asList<string>(h.imagesJson);
@@ -527,13 +531,13 @@ export default function DashboardHallsPage() {
                   <div>
                     <div className="font-bold text-slate-900">{h.name}</div>
                     <div className="mt-0.5 text-xs text-slate-600">
-                      Dining: {h.capacityDining} · Waiting: {h.capacityWaiting} · Seminar:{" "}
+                      {L("Dining:", "ডাইনিং:")} {h.capacityDining} {L("· Waiting:", "· ওয়েটিং:")} {h.capacityWaiting} {L("· Seminar:", "· সেমিনার:")}{" "}
                       {h.capacitySeminar}
                     </div>
                   </div>
                   <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-semibold text-brand-700 ring-1 ring-slate-200 hover:bg-brand-50">
                     <ImagePlus className="h-3.5 w-3.5" />
-                    {uploadingKey === `hall-${h.id}` ? "Uploading..." : "Upload Photo"}
+                    {uploadingKey === `hall-${h.id}` ? L("Uploading...", "আপলোড হচ্ছে...") : L("Upload Photo", "ছবি আপলোড")}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
@@ -557,7 +561,7 @@ export default function DashboardHallsPage() {
                           type="button"
                           onClick={() => removeHallPhoto(h, i)}
                           className="absolute right-1 top-1 rounded-full bg-rose-600 p-0.5 text-white hover:bg-rose-700"
-                          title="Remove hall photo"
+                          title={L("Remove hall photo", "হলের ছবি সরান")}
                         >
                           <X className="h-2.5 w-2.5" />
                         </button>
@@ -567,16 +571,16 @@ export default function DashboardHallsPage() {
                 )}
 
                 <div className="flex flex-wrap gap-3 text-xs font-semibold text-brand-800">
-                  <span>Day: {formatBdt(h.basePriceDay)}</span>
-                  <span>Night: {formatBdt(h.basePriceNight)}</span>
-                  <span>Full: {formatBdt(h.basePriceFullDay)}</span>
+                  <span>{L("Day:", "দিন:")} {formatBdt(h.basePriceDay)}</span>
+                  <span>{L("Night:", "রাত:")} {formatBdt(h.basePriceNight)}</span>
+                  <span>{L("Full:", "সারাদিন:")} {formatBdt(h.basePriceFullDay)}</span>
                   <button
                     type="button"
                     onClick={() => editHall(h)}
                     aria-label={`Edit ${h.name}`}
                     className="ml-auto inline-flex items-center gap-1 text-slate-600 hover:text-brand-700"
                   >
-                    <Pencil className="h-3 w-3" /> Edit
+                    <Pencil className="h-3 w-3" /> {L("Edit", "সম্পাদনা")}
                   </button>
                 </div>
                 <HallBookingSettings hall={h} />
@@ -588,7 +592,7 @@ export default function DashboardHallsPage() {
 
         <form onSubmit={saveHall} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
           <label className="text-xs font-medium text-slate-700 sm:col-span-4">
-            {editingHallId ? "Hall name" : "New hall name"}
+            {editingHallId ? L("Hall name", "হলের নাম") : L("New hall name", "নতুন হলের নাম")}
             <input
               required
               value={hallForm.name}
@@ -596,9 +600,9 @@ export default function DashboardHallsPage() {
               className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             />
           </label>
-          {HALL_REQUIRED_FIELDS.map(({ key, label }) => (
+          {HALL_REQUIRED_FIELDS.map(({ key, label, labelBn }) => (
             <label key={key} className="text-xs font-medium text-slate-700">
-              {label}
+              {L(label, labelBn)}
               <input
                 required
                 type="number"
@@ -610,11 +614,11 @@ export default function DashboardHallsPage() {
             </label>
           ))}
           <p className="text-xs text-slate-500 sm:col-span-4">
-            Optional. Anything left blank is saved as 0 and not charged.
+            {L("Optional. Anything left blank is saved as 0 and not charged.", "ঐচ্ছিক। খালি রাখলে 0 ধরা হবে, টাকা নেওয়া হবে না।")}
           </p>
-          {HALL_OPTIONAL_FIELDS.map(({ key, label }) => (
+          {HALL_OPTIONAL_FIELDS.map(({ key, label, labelBn }) => (
             <label key={key} className="text-xs font-medium text-slate-700">
-              {label}
+              {L(label, labelBn)}
               <input
                 type="number"
                 min={0}
@@ -630,10 +634,10 @@ export default function DashboardHallsPage() {
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                 <ImagePlus className="h-3.5 w-3.5 text-brand-700" />
                 {uploadingKey === "new-hall"
-                  ? "Uploading..."
+                  ? L("Uploading...", "আপলোড হচ্ছে...")
                   : hallForm.imageUrl
-                    ? "Photo Attached (Change)"
-                    : "Attach Hall Photo (Optional)"}
+                    ? L("Photo Attached (Change)", "ছবি দেওয়া আছে (বদলান)")
+                    : L("Attach Hall Photo (Optional)", "হলের ছবি দিন (ঐচ্ছিক)")}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
@@ -649,7 +653,7 @@ export default function DashboardHallsPage() {
               {hallForm.imageUrl && (
                 <img
                   src={hallForm.imageUrl}
-                  alt="New hall preview"
+                  alt={L("New hall preview", "নতুন হলের ছবি")}
                   className="h-10 w-16 rounded-lg border border-slate-200 object-cover"
                 />
               )}
@@ -660,7 +664,7 @@ export default function DashboardHallsPage() {
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:col-span-4"
           >
             {editingHallId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {editingHallId ? "Save Hall" : "Add Hall"}
+            {editingHallId ? L("Save Hall", "হল রাখুন") : L("Add Hall", "হল যোগ করুন")}
           </button>
           {editingHallId && (
             <button
@@ -668,7 +672,7 @@ export default function DashboardHallsPage() {
               onClick={resetHallForm}
               className="text-sm font-semibold text-slate-600 hover:text-slate-900 sm:col-span-4"
             >
-              Cancel editing
+              {L("Cancel editing", "সম্পাদনা বাতিল")}
             </button>
           )}
         </form>
@@ -676,7 +680,7 @@ export default function DashboardHallsPage() {
 
       {/* Packages */}
       <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-900">Event Packages ({packages.length})</h2>
+        <h2 className="text-lg font-bold text-slate-900">{L("Event Packages (", "ইভেন্ট প্যাকেজ (")}{packages.length})</h2>
         <div className="grid gap-3 md:grid-cols-2">
           {packages.map((p) => (
             <div
@@ -686,7 +690,7 @@ export default function DashboardHallsPage() {
               <div>
                 <div className="font-bold text-slate-900">{p.name}</div>
                 <div className="text-xs text-slate-500">
-                  {p.eventType} · {p.slotType} · <strong>{formatBdt(p.price)}</strong>
+                  {tr(EVENT_LABELS, p.eventType)} · {tr(SLOT_LABELS, p.slotType)} · <strong>{formatBdt(p.price)}</strong>
                 </div>
               </div>
               <button
@@ -703,7 +707,7 @@ export default function DashboardHallsPage() {
         <form onSubmit={addPackage} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
           <input
             required
-            placeholder="Package name"
+            placeholder={L("Package name", "প্যাকেজের নাম")}
             value={newPkg.name}
             onChange={(e) => setNewPkg({ ...newPkg, name: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2"
@@ -713,21 +717,21 @@ export default function DashboardHallsPage() {
             onChange={(e) => setNewPkg({ ...newPkg, eventType: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
           >
-            <option value="WEDDING">Wedding</option>
-            <option value="HOLUD">Holud</option>
-            <option value="CORPORATE">Corporate</option>
+            <option value="WEDDING">{L("Wedding", "বিয়ে")}</option>
+            <option value="HOLUD">{L("Holud", "হলুদ")}</option>
+            <option value="CORPORATE">{L("Corporate", "কর্পোরেট")}</option>
           </select>
           <input
             required
             type="number"
             min={1}
-            placeholder="Price (BDT)"
+            placeholder={L("Price (BDT)", "দাম (টাকা)")}
             value={newPkg.price}
             onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
           />
           <input
-            placeholder="What is included, separated by commas (optional)"
+            placeholder={L("What is included, separated by commas (optional)", "কী কী থাকছে, কমা দিয়ে লিখুন (ঐচ্ছিক)")}
             value={newPkg.inclusions}
             onChange={(e) => setNewPkg({ ...newPkg, inclusions: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-4"
@@ -736,7 +740,7 @@ export default function DashboardHallsPage() {
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-4"
           >
-            <Plus className="h-4 w-4" /> Add Package
+            <Plus className="h-4 w-4" /> {L("Add Package", "প্যাকেজ যোগ করুন")}
           </button>
         </form>
       </div>
