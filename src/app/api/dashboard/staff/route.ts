@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { MANAGEMENT_ROLES, requireVenueRole, hashPassword } from "@/lib/auth";
+import { MANAGEMENT_ROLES, MIN_PASSWORD_LENGTH, requireVenueRole, hashPassword } from "@/lib/auth";
 import { isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -46,9 +46,9 @@ export async function POST(req: NextRequest) {
     const role = String(body.role || "RECEPTIONIST");
     const password = String(body.password || "");
 
-    if (!name || !isValidBdPhone(phone) || password.length < 6) {
+    if (!name || !isValidBdPhone(phone) || password.length < MIN_PASSWORD_LENGTH) {
       return NextResponse.json(
-        { error: "Name, valid BD mobile number, and 6+ char password are required." },
+        { error: `Name, valid BD mobile number, and ${MIN_PASSWORD_LENGTH}+ char password are required.` },
         { status: 400 }
       );
     }
@@ -74,7 +74,6 @@ export async function POST(req: NextRequest) {
         role,
         passwordHash: await hashPassword(password),
         venueId: session.venueId,
-        twoFactorEnabled: Boolean(body.twoFactorEnabled),
       },
       select: {
         id: true,
@@ -106,14 +105,22 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Staff member not found." }, { status: 404 });
     }
 
+    if (target.role === "VENUE_OWNER") {
+      return NextResponse.json(
+        { error: "The owner account is managed from Account security." },
+        { status: 400 }
+      );
+    }
+
+    const isActive = body.isActive !== undefined ? Boolean(body.isActive) : target.isActive;
     const updated = await prisma.user.update({
       where: { id: target.id },
       data: {
-        isActive: body.isActive !== undefined ? Boolean(body.isActive) : target.isActive,
-        twoFactorEnabled:
-          body.twoFactorEnabled !== undefined
-            ? Boolean(body.twoFactorEnabled)
-            : target.twoFactorEnabled,
+        isActive,
+        sessionVersion: { increment: 1 },
+        ...(body.resetTwoFactor
+          ? { twoFactorEnabled: false, twoFactorSecret: null, twoFactorLastStep: null }
+          : {}),
       },
       select: {
         id: true,
@@ -123,6 +130,18 @@ export async function PATCH(req: NextRequest) {
         role: true,
         twoFactorEnabled: true,
         isActive: true,
+      },
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        venueId: session.venueId,
+        actorId: session.userId,
+        actorName: session.name,
+        action: "STAFF_UPDATED",
+        targetType: "User",
+        targetId: target.id,
+        details: `${target.name}: ${isActive ? "active" : "deactivated"}${body.resetTwoFactor ? ", 2FA reset" : ""}`,
       },
     });
 

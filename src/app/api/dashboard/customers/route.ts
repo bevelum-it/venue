@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, requireVenueRole } from "@/lib/auth";
 import { computeBookingLedger } from "@/lib/ledger";
 import { buildWhatsAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
       orderBy: { updatedAt: "desc" },
     });
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayInDhaka();
     const filtered = customers
       .filter((c) => {
         if (!q) return true;

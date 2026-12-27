@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ALL_VENUE_ROLES, PAYMENT_RECORD_ROLES, requireVenueRole } from "@/lib/auth";
+import { ALL_VENUE_ROLES, AuthError, PAYMENT_RECORD_ROLES, requireVenueRole } from "@/lib/auth";
 import { computeBookingLedger, generateReceiptNumber } from "@/lib/ledger";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { handleApiError } from "@/lib/api-utils";
@@ -56,7 +56,7 @@ export async function GET() {
         receiptUrl: `/receipt/${p.receiptNumber}`,
         whatsappReceiptUrl: buildWhatsAppUrl(
           p.booking.customer.phone,
-          `Payment Receipt ${p.receiptNumber} from ${session.venueName}\nBooking Ref: ${p.booking.referenceCode}\nAmount: BDT ${p.amount.toLocaleString()}\nType: ${p.category}\nMethod: ${p.method}\nDownload PDF Receipt: ${appUrl}/receipt/${p.receiptNumber}?digits=${p.booking.customer.phone.slice(-4)}`
+          `Payment Receipt ${p.receiptNumber} from ${session.venueName}\nBooking Ref: ${p.booking.referenceCode}\nAmount: BDT ${p.amount.toLocaleString()}\nType: ${p.category}\nMethod: ${p.method}\nDownload PDF Receipt: ${appUrl}/receipt/${p.receiptNumber}?token=${p.booking.trackingToken}`
         ),
       })),
       bookingBalances,
@@ -93,6 +93,10 @@ export async function POST(req: NextRequest) {
       "NAGAD_DIRECT",
     ];
 
+    const paidAt = body.paidAt ? new Date(body.paidAt) : new Date();
+    if (Number.isNaN(paidAt.getTime())) {
+      return NextResponse.json({ error: "Invalid payment date." }, { status: 400 });
+    }
     if (!validCategories.includes(category) || !validMethods.includes(method) || amount <= 0) {
       return NextResponse.json(
         { error: "Valid payment category, method, and positive amount are required." },
@@ -103,45 +107,47 @@ export async function POST(req: NextRequest) {
     // Strict tenant check
     const booking = await prisma.booking.findFirst({
       where: { id: bookingId, venueId: session.venueId },
-      include: { customer: true, payments: true, venue: true },
+      include: { customer: true, venue: true },
     });
     if (!booking) {
       return NextResponse.json({ error: "Booking not found in your venue." }, { status: 404 });
     }
 
-    const ledgerBefore = computeBookingLedger(
-      booking.totalRentPayable,
-      booking.securityDepositRequired,
-      booking.payments
-    );
-
-    if (category === "DEPOSIT_REFUND" && amount > ledgerBefore.depositHeld) {
-      return NextResponse.json(
-        { error: `Cannot refund more than held security deposit (৳${ledgerBefore.depositHeld}).` },
-        { status: 400 }
-      );
-    }
-
     const receiptNumber = generateReceiptNumber();
-    const payment = await prisma.paymentTransaction.create({
-      data: {
-        venueId: session.venueId,
-        bookingId: booking.id,
-        receiptNumber,
-        category,
-        amount,
-        method,
-        transactionRef,
-        recordedByName: session.name,
-        notes,
-        paidAt: body.paidAt ? new Date(body.paidAt) : new Date(),
-      },
+    const payment = await prisma.$transaction(async (tx) => {
+      if (category === "DEPOSIT_REFUND") {
+        // Row lock: two refunds at once must not both see the full deposit.
+        await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${booking.id} FOR UPDATE`;
+        const payments = await tx.paymentTransaction.findMany({ where: { bookingId: booking.id } });
+        const { depositHeld } = computeBookingLedger(
+          booking.totalRentPayable,
+          booking.securityDepositRequired,
+          payments
+        );
+        if (amount > depositHeld) {
+          throw new AuthError(`Cannot refund more than held security deposit (৳${depositHeld}).`, 400);
+        }
+      }
+      return tx.paymentTransaction.create({
+        data: {
+          venueId: session.venueId,
+          bookingId: booking.id,
+          receiptNumber,
+          category,
+          amount,
+          method,
+          transactionRef,
+          recordedByName: session.name,
+          notes,
+          paidAt,
+        },
+      });
     });
 
     const appUrl = getAppUrl();
     const whatsappUrl = buildWhatsAppUrl(
       booking.customer.phone,
-      `Assalamu Alaikum ${booking.customer.name}, payment of BDT ${amount.toLocaleString()} (${category}) received at ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?digits=${booking.customer.phone.slice(-4)}`
+      `Assalamu Alaikum ${booking.customer.name}, payment of BDT ${amount.toLocaleString()} (${category}) received at ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?token=${booking.trackingToken}`
     );
 
     await prisma.notificationLog.create({

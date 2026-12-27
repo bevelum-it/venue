@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, requireVenueRole } from "@/lib/auth";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { computeBookingLedger } from "@/lib/ledger";
+import { todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -11,7 +12,7 @@ export async function GET() {
     await expireStaleHolds();
 
     const venueId = session.venueId;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayInDhaka();
 
     const [venue, halls, bookings, notifications] = await Promise.all([
       prisma.venue.findUnique({ where: { id: venueId } }),

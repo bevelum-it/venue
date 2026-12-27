@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isValidBdPhone, normalizeBdPhone, slugify } from "@/lib/phone";
-import { hashPassword, setSessionCookie } from "@/lib/auth";
+import { hashPassword, MIN_PASSWORD_LENGTH, setSessionCookie } from "@/lib/auth";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
   try {
+    await rateLimit("register-ip", clientIp(req.headers), 10, 60 * 60);
     const body = await req.json();
     const ownerName = String(body.ownerName || "").trim();
     const phone = normalizeBdPhone(String(body.phone || ""));
@@ -36,9 +38,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (password.length < 6) {
+    if (password.length < MIN_PASSWORD_LENGTH) {
       return NextResponse.json(
-        { error: "Password must be at least 6 characters." },
+        { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
         { status: 400 }
       );
     }
@@ -103,7 +105,6 @@ export async function POST(req: NextRequest) {
           capacityDining: Number(body.capacityDining) || 400,
           capacityWaiting: Number(body.capacityWaiting) || 600,
           capacitySeminar: Number(body.capacitySeminar) || 500,
-          facilitiesJson: JSON.stringify(["AC", "Generator Backup", "Parking", "Stage"]),
           basePriceDay: Number(body.basePriceDay) || 70000,
           basePriceNight: Number(body.basePriceNight) || 90000,
           basePriceFullDay: Number(body.basePriceFullDay) || 140000,
@@ -125,16 +126,7 @@ export async function POST(req: NextRequest) {
       return { venue, user };
     });
 
-    await setSessionCookie({
-      userId: created.user.id,
-      name: created.user.name,
-      email: created.user.email,
-      phone: created.user.phone,
-      role: "VENUE_OWNER",
-      venueId: created.venue.id,
-      venueSlug: created.venue.slug,
-      venueName: created.venue.name,
-    });
+    await setSessionCookie(created.user);
 
     return NextResponse.json(
       {

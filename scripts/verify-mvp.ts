@@ -13,11 +13,11 @@ async function run() {
   console.log("=== VenueFlow MVP Acceptance Verification ===\n");
 
   const aman = await prisma.venue.findUnique({
-    where: { slug: "aman-ullah-convention-center" },
+    where: { slug: "demo-surma-convention-center" },
     include: { halls: true, customers: true },
   });
   const kushiara = await prisma.venue.findUnique({
-    where: { slug: "kushiara-international-convention-hall" },
+    where: { slug: "demo-barak-convention-hall" },
     include: { customers: true },
   });
 
@@ -181,7 +181,7 @@ async function run() {
       ).map((c) => c.phone)
     );
     const leaked = kushiara.customers.some((c) => amanCustomerPhones.has(c.phone));
-    await assert(!leaked, "Zero cross-venue customer leakage between Aman Ullah and Kushiara");
+    await assert(!leaked, "Zero cross-venue customer leakage between Demo Surma and Demo Barak");
 
     const ledger = computeBookingLedger(210000, 25000, [
       { category: "RENT_ADVANCE", amount: 100000 },

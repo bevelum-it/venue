@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
 
     const facilities = Array.isArray(body.facilities)
       ? body.facilities
-      : String(body.facilities || "AC, Generator Backup, Parking, Stage")
+      : String(body.facilities || "")
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);

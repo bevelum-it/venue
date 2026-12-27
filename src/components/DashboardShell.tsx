@@ -95,6 +95,9 @@ export function DashboardShell({
           <div className="pt-2 text-xs text-slate-300">
             <div className="truncate font-semibold text-white">{session.name}</div>
             <div className="truncate text-[11px] text-slate-400">{session.phone}</div>
+            <Link href="/account" className="mt-1 inline-block font-semibold text-brand-300 hover:underline">
+              Account security
+            </Link>
           </div>
           <button
             type="button"
@@ -121,6 +124,9 @@ export function DashboardShell({
                 Public Page
               </Link>
             )}
+            <Link href="/account" className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700">
+              Security
+            </Link>
             <button
               type="button"
               onClick={logout}

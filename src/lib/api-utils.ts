@@ -15,9 +15,12 @@ export function handleApiError(err: unknown) {
   if (err instanceof Error && err.message === "HALL_NOT_FOUND") {
     return NextResponse.json({ error: "Selected hall not found in this venue" }, { status: 404 });
   }
+  if (err instanceof SyntaxError) {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
   console.error("[API Error]", err);
   return NextResponse.json(
-    { error: err instanceof Error ? err.message : "Internal server error" },
+    { error: "Something went wrong. Please try again." },
     { status: 500 }
   );
 }

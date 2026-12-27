@@ -1,6 +1,8 @@
 import { safeJsonParse } from "./phone";
 
 export type TimeSlotType = "DAY" | "NIGHT" | "FULL_DAY" | "CUSTOM";
+export const isTimeSlot = (value: string): value is TimeSlotType =>
+  ["DAY", "NIGHT", "FULL_DAY", "CUSTOM"].includes(value);
 export type SpecialDateTag = "LOGNO" | "PEAK" | "OFF_SEASON";
 
 export interface PricingHall {
@@ -67,6 +69,18 @@ export interface PriceEstimateBreakdown {
   totalRentPayable: number;
   securityDepositRequired: number;
   estimatedGrandTotalWithDeposit: number;
+}
+
+/** Today's date in Bangladesh as YYYY-MM-DD, whatever timezone the server runs in. */
+export function todayInDhaka(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+}
+
+/** True only for real calendar dates written as YYYY-MM-DD (rejects 2027-02-31). */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 const PEAK_MONTHS = new Set([1, 2, 11, 12]); // Bangladesh winter wedding peak season (Nov-Feb)

@@ -4,7 +4,7 @@ import { ALL_VENUE_ROLES, BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
 import { createBookingWithLock, expireStaleHolds } from "@/lib/booking-engine";
 import { computeBookingLedger } from "@/lib/ledger";
 import { buildWhatsAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
-import { calculateBookingEstimate, TimeSlotType } from "@/lib/pricing";
+import { calculateBookingEstimate, isCalendarDate, isTimeSlot, TimeSlotType } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
@@ -60,9 +60,9 @@ export async function POST(req: NextRequest) {
         ? "ON_HOLD"
         : "CONFIRMED";
 
-    if (!hallId || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+    if (!hallId || !isCalendarDate(eventDate) || !isTimeSlot(timeSlot)) {
       return NextResponse.json(
-        { error: "Valid hall and event date (YYYY-MM-DD) are required." },
+        { error: "Valid hall, time slot and event date (YYYY-MM-DD) are required." },
         { status: 400 }
       );
     }
@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
 
     const customTotal =
       body.customTotalRent !== undefined && body.customTotalRent !== ""
-        ? Math.max(0, Number(body.customTotalRent))
+        ? Math.max(0, Math.round(Number(body.customTotalRent)) || 0)
         : null;
 
     const holdHours = Math.max(1, Number(body.holdHours) || 24);

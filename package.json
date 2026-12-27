@@ -7,14 +7,17 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "verify:mvp": "tsx scripts/verify-mvp.ts",
-    "vercel-build": "node scripts/vercel-build.mjs"
+    "vercel-build": "node scripts/vercel-build.mjs",
+    "db:dev": "tsx scripts/dev-db.ts",
+    "db:migrate": "prisma migrate deploy",
+    "account:set": "tsx scripts/set-account.ts",
+    "verify:security": "tsx scripts/verify-security.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.6.0",
+    "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.2",
     "jose": "^6.0.10",
     "lucide-react": "^0.511.0",
@@ -28,10 +31,16 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "autoprefixer": "^10.4.21",
-    "postcss": "^8.5.3",
-    "prisma": "^6.6.0",
+    "embedded-postgres": "18.7.0-beta.19",
+    "postcss": "^8.5.35",
+    "prisma": "^6.19.3",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.4",
     "typescript": "^5.8.0"
+  },
+  "overrides": {
+    "postcss": "$postcss",
+    "deepmerge-ts": "^8.0.0",
+    "effect": "^3.22.1"
   }
 }

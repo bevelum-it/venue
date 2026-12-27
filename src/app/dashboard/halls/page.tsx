@@ -76,7 +76,7 @@ export default function DashboardHallsPage() {
     basePriceDay: "75000",
     basePriceNight: "95000",
     basePriceFullDay: "150000",
-    facilities: "Central AC, Generator Backup, Parking, Stage, Sound System",
+    facilities: "",
     imageUrl: "",
   });
 

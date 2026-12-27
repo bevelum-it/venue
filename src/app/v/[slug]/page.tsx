@@ -48,7 +48,27 @@ export default async function VenueMicrositePage({
   const { slug } = await params;
   const venue = await prisma.venue.findFirst({
     where: { slug, status: "VERIFIED" },
-    include: {
+    // Listed one by one: this whole object reaches the browser, and Venue also holds KYC data.
+    select: {
+      id: true,
+      name: true,
+      nameBn: true,
+      slug: true,
+      city: true,
+      area: true,
+      address: true,
+      phone: true,
+      whatsapp: true,
+      email: true,
+      description: true,
+      descriptionBn: true,
+      coverImageUrl: true,
+      galleryJson: true,
+      operatingHours: true,
+      priceVisibility: true,
+      vatPercent: true,
+      defaultSecurityDeposit: true,
+      specialDatesJson: true,
       halls: {
         where: { isActive: true, isPublic: true },
         orderBy: { capacityDining: "desc" },
@@ -94,7 +114,7 @@ export default async function VenueMicrositePage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <VenueMicrositeClient venue={venue} />
     </>

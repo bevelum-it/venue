@@ -35,55 +35,50 @@ export function generateTrackingToken(): string {
   return crypto.randomBytes(16).toString("hex");
 }
 
-type DbClient = Prisma.TransactionClient | typeof prisma;
-
-export async function expireStaleHolds(db: DbClient = prisma): Promise<number> {
-  const now = new Date();
-  const stale = await db.booking.findMany({
-    where: {
-      status: "ON_HOLD",
-      holdExpiresAt: {
-        lte: now,
-      },
-    },
+export async function expireStaleHolds(): Promise<number> {
+  const stale = await prisma.booking.findMany({
+    where: { status: "ON_HOLD", holdExpiresAt: { lte: new Date() } },
     include: {
       hall: { select: { name: true } },
       customer: { select: { name: true, phone: true } },
     },
   });
 
-  if (stale.length === 0) return 0;
-
+  let expired = 0;
   for (const booking of stale) {
-    await db.hallSlotLock.deleteMany({
-      where: { bookingId: booking.id },
-    });
-    await db.booking.update({
-      where: { id: booking.id },
-      data: {
-        status: "CANCELLED",
-        notes: booking.notes
-          ? `${booking.notes}\n[Auto-expired temporary hold]`
-          : "[Auto-expired temporary hold]",
-      },
-    });
-    await db.notificationLog.create({
-      data: {
-        venueId: booking.venueId,
-        bookingId: booking.id,
-        channel: "IN_APP",
-        recipient: "Venue Staff",
-        title: "Temporary hold expired",
-        message: `Hold expired for ${booking.referenceCode} (${booking.hall.name} on ${booking.eventDate}). Slot is now available again.`,
-        whatsappUrl: buildWhatsAppUrl(
-          booking.customer.phone,
-          `Hello ${booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} has expired.`
-        ),
-      },
+    expired += await prisma.$transaction(async (tx) => {
+      // Re-check inside the update: staff may have confirmed or extended the hold meanwhile.
+      const { count } = await tx.booking.updateMany({
+        where: { id: booking.id, status: "ON_HOLD", holdExpiresAt: { lte: new Date() } },
+        data: {
+          status: "CANCELLED",
+          notes: booking.notes
+            ? `${booking.notes}\n[Auto-expired temporary hold]`
+            : "[Auto-expired temporary hold]",
+        },
+      });
+      if (count === 0) return 0;
+
+      await tx.hallSlotLock.deleteMany({ where: { bookingId: booking.id } });
+      await tx.notificationLog.create({
+        data: {
+          venueId: booking.venueId,
+          bookingId: booking.id,
+          channel: "IN_APP",
+          recipient: "Venue Staff",
+          title: "Temporary hold expired",
+          message: `Hold expired for ${booking.referenceCode} (${booking.hall.name} on ${booking.eventDate}). Slot is now available again.`,
+          whatsappUrl: buildWhatsAppUrl(
+            booking.customer.phone,
+            `Hello ${booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} has expired.`
+          ),
+        },
+      });
+      return count;
     });
   }
 
-  return stale.length;
+  return expired;
 }
 
 export interface DayAvailability {
@@ -194,123 +189,95 @@ export interface CreateBookingWithLockInput {
   notes?: string | null;
 }
 
-function isUniqueConstraintError(err: unknown): boolean {
-  if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    return err.code === "P2002";
+/** The unique index on HallSlotLock decides who gets a slot; the loser's error becomes a 409. */
+function toConflictError(err: unknown): unknown {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return err;
+  if (err.code === "P2002") {
+    return new BookingConflictError("Selected hall and time slot was just reserved by another request.");
   }
-  const msg = err instanceof Error ? err.message : "";
-  return msg.includes("Unique constraint") || msg.includes("P2002");
+  if (err.code === "P2028" || err.code === "P2034") {
+    return new BookingConflictError("The system is busy right now. Please try again.");
+  }
+  return err;
 }
 
-function isSqliteLockError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : "";
-  return (
-    msg.includes("SQLITE_BUSY") ||
-    msg.includes("database is locked") ||
-    msg.includes("Transaction already closed") ||
-    msg.includes("write conflict")
-  );
-}
+const TX_OPTIONS = { maxWait: 15000, timeout: 15000 };
 
 export async function createBookingWithLock(input: CreateBookingWithLockInput) {
   const units = getSlotUnitsForTimeSlot(input.timeSlot);
   const needsLock = input.status === "ON_HOLD" || input.status === "CONFIRMED";
 
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          await expireStaleHolds(tx);
-
-          // Pre-check existing locks even for PENDING requests so customers can't submit for an already booked slot
-          const existingLocks = await tx.hallSlotLock.findMany({
-            where: {
-              hallId: input.hallId,
-              eventDate: input.eventDate,
-              slotUnit: { in: units },
-            },
-          });
-
-          if (existingLocks.length > 0) {
-            throw new BookingConflictError(
-              `This hall is already booked or on hold for ${input.eventDate} (${existingLocks
-                .map((l) => l.slotUnit)
-                .join(" & ")}).`
-            );
-          }
-
-          const booking = await tx.booking.create({
-            data: {
-              venueId: input.venueId,
-              hallId: input.hallId,
-              customerId: input.customerId,
-              packageId: input.packageId ?? null,
-              referenceCode: generateReferenceCode(),
-              trackingToken: generateTrackingToken(),
-              eventDate: input.eventDate,
-              timeSlot: input.timeSlot,
-              customStartTime: input.customStartTime ?? null,
-              customEndTime: input.customEndTime ?? null,
-              eventType: input.eventType,
-              guestCount: input.guestCount,
-              status: input.status,
-              isBlockedDate: input.isBlockedDate ?? false,
-              source: input.source,
-              holdExpiresAt: input.holdExpiresAt ?? null,
-              rentAmount: input.rentAmount,
-              addonsJson: input.addonsJson ?? "{}",
-              discountAmount: input.discountAmount ?? 0,
-              vatAmount: input.vatAmount ?? 0,
-              totalRentPayable: input.totalRentPayable,
-              securityDepositRequired: input.securityDepositRequired ?? 0,
-              notes: input.notes ?? null,
-            },
-            include: {
-              hall: true,
-              customer: true,
-              venue: true,
-            },
-          });
-
-          if (needsLock) {
-            for (const slotUnit of units) {
-              await tx.hallSlotLock.create({
-                data: {
-                  hallId: input.hallId,
-                  eventDate: input.eventDate,
-                  slotUnit,
-                  bookingId: booking.id,
-                },
-              });
-            }
-          }
-
-          return booking;
+  await expireStaleHolds();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Pre-check existing locks even for PENDING requests so customers can't submit for an already booked slot
+      const existingLocks = await tx.hallSlotLock.findMany({
+        where: {
+          hallId: input.hallId,
+          eventDate: input.eventDate,
+          slotUnit: { in: units },
         },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          maxWait: 15000,
-          timeout: 15000,
-        }
-      );
-    } catch (err) {
-      if (err instanceof BookingConflictError) throw err;
-      if (isUniqueConstraintError(err)) {
+      });
+
+      if (existingLocks.length > 0) {
         throw new BookingConflictError(
-          `Conflict detected: ${input.eventDate} (${units.join("/")}) was just reserved by another request.`
+          `This hall is already booked or on hold for ${input.eventDate} (${existingLocks
+            .map((l) => l.slotUnit)
+            .join(" & ")}).`
         );
       }
-      if (isSqliteLockError(err) && attempt < maxAttempts) {
-        // Brief jittered backoff for SQLite write contention under heavy concurrent load
-        await new Promise((r) => setTimeout(r, 25 + Math.random() * 80));
-        continue;
-      }
-      throw err;
-    }
-  }
 
-  throw new BookingConflictError("Could not complete reservation due to high concurrency. Please try again.");
+      const booking = await tx.booking.create({
+        data: {
+          venueId: input.venueId,
+          hallId: input.hallId,
+          customerId: input.customerId,
+          packageId: input.packageId ?? null,
+          referenceCode: generateReferenceCode(),
+          trackingToken: generateTrackingToken(),
+          eventDate: input.eventDate,
+          timeSlot: input.timeSlot,
+          customStartTime: input.customStartTime ?? null,
+          customEndTime: input.customEndTime ?? null,
+          eventType: input.eventType,
+          guestCount: input.guestCount,
+          status: input.status,
+          isBlockedDate: input.isBlockedDate ?? false,
+          source: input.source,
+          holdExpiresAt: input.holdExpiresAt ?? null,
+          rentAmount: input.rentAmount,
+          addonsJson: input.addonsJson ?? "{}",
+          discountAmount: input.discountAmount ?? 0,
+          vatAmount: input.vatAmount ?? 0,
+          totalRentPayable: input.totalRentPayable,
+          securityDepositRequired: input.securityDepositRequired ?? 0,
+          notes: input.notes ?? null,
+        },
+        include: {
+          hall: true,
+          customer: true,
+          venue: true,
+        },
+      });
+
+      if (needsLock) {
+        for (const slotUnit of units) {
+          await tx.hallSlotLock.create({
+            data: {
+              hallId: input.hallId,
+              eventDate: input.eventDate,
+              slotUnit,
+              bookingId: booking.id,
+            },
+          });
+        }
+      }
+
+      return booking;
+    }, TX_OPTIONS);
+  } catch (err) {
+    throw toConflictError(err);
+  }
 }
 
 export async function updateBookingStatusOrScheduleWithLock(params: {
@@ -323,110 +290,90 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
   hallId?: string;
   notes?: string;
 }) {
-  const maxAttempts = 5;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
-          await expireStaleHolds(tx);
+  await expireStaleHolds();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Row lock: concurrent edits and hold expiry of the same booking wait their turn.
+      await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${params.bookingId} FOR UPDATE`;
+      const existing = await tx.booking.findFirst({
+        where: { id: params.bookingId, venueId: params.venueId },
+        include: { hall: true, customer: true, venue: true },
+      });
 
-          const existing = await tx.booking.findFirst({
-            where: { id: params.bookingId, venueId: params.venueId },
-            include: { hall: true, customer: true, venue: true },
-          });
+      if (!existing) {
+        throw new Error("NOT_FOUND");
+      }
 
-          if (!existing) {
-            throw new Error("NOT_FOUND");
-          }
+      type BookingStatus = "PENDING" | "ON_HOLD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REJECTED";
+      const nextStatus: BookingStatus = params.status ?? (existing.status as BookingStatus);
+      const nextDate = params.eventDate ?? existing.eventDate;
+      const nextSlot = (params.timeSlot ?? existing.timeSlot) as TimeSlotType;
+      const nextHallId = params.hallId ?? existing.hallId;
 
-          type BookingStatus = "PENDING" | "ON_HOLD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "REJECTED";
-          const nextStatus: BookingStatus = params.status ?? (existing.status as BookingStatus);
-          const nextDate = params.eventDate ?? existing.eventDate;
-          const nextSlot = (params.timeSlot ?? existing.timeSlot) as TimeSlotType;
-          const nextHallId = params.hallId ?? existing.hallId;
+      // Ensure target hall belongs to the SAME tenant venue
+      const targetHall = await tx.hall.findFirst({
+        where: { id: nextHallId, venueId: params.venueId },
+      });
+      if (!targetHall) {
+        throw new Error("HALL_NOT_FOUND");
+      }
 
-          // Ensure target hall belongs to the SAME tenant venue
-          const targetHall = await tx.hall.findFirst({
-            where: { id: nextHallId, venueId: params.venueId },
-          });
-          if (!targetHall) {
-            throw new Error("HALL_NOT_FOUND");
-          }
+      const nextUnits = getSlotUnitsForTimeSlot(nextSlot);
+      const shouldHoldLock = nextStatus === "ON_HOLD" || nextStatus === "CONFIRMED";
 
-          const nextUnits = getSlotUnitsForTimeSlot(nextSlot);
-          const shouldHoldLock = nextStatus === "ON_HOLD" || nextStatus === "CONFIRMED";
+      // Clear existing locks owned by this booking before re-acquiring
+      await tx.hallSlotLock.deleteMany({
+        where: { bookingId: existing.id },
+      });
 
-          // Clear existing locks owned by this booking before re-acquiring
-          await tx.hallSlotLock.deleteMany({
-            where: { bookingId: existing.id },
-          });
-
-          if (shouldHoldLock) {
-            const conflicting = await tx.hallSlotLock.findMany({
-              where: {
-                hallId: nextHallId,
-                eventDate: nextDate,
-                slotUnit: { in: nextUnits },
-              },
-            });
-            if (conflicting.length > 0) {
-              throw new BookingConflictError(
-                `Target hall & date (${nextDate}) is already locked for ${conflicting
-                  .map((c) => c.slotUnit)
-                  .join(" & ")}.`
-              );
-            }
-            for (const slotUnit of nextUnits) {
-              await tx.hallSlotLock.create({
-                data: {
-                  hallId: nextHallId,
-                  eventDate: nextDate,
-                  slotUnit,
-                  bookingId: existing.id,
-                },
-              });
-            }
-          }
-
-          const holdExpiresAt =
-            nextStatus === "ON_HOLD"
-              ? new Date(Date.now() + (params.holdHours || 24) * 60 * 60 * 1000)
-              : null;
-
-          const updated = await tx.booking.update({
-            where: { id: existing.id },
+      if (shouldHoldLock) {
+        const conflicting = await tx.hallSlotLock.findMany({
+          where: {
+            hallId: nextHallId,
+            eventDate: nextDate,
+            slotUnit: { in: nextUnits },
+          },
+        });
+        if (conflicting.length > 0) {
+          throw new BookingConflictError(
+            `Target hall & date (${nextDate}) is already locked for ${conflicting
+              .map((c) => c.slotUnit)
+              .join(" & ")}.`
+          );
+        }
+        for (const slotUnit of nextUnits) {
+          await tx.hallSlotLock.create({
             data: {
-              status: nextStatus,
               hallId: nextHallId,
               eventDate: nextDate,
-              timeSlot: nextSlot,
-              holdExpiresAt,
-              notes: params.notes !== undefined ? params.notes : existing.notes,
+              slotUnit,
+              bookingId: existing.id,
             },
-            include: { hall: true, customer: true, venue: true },
           });
-
-          return updated;
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-          maxWait: 15000,
-          timeout: 15000,
         }
-      );
-    } catch (err) {
-      if (err instanceof BookingConflictError) throw err;
-      if (isUniqueConstraintError(err)) {
-        throw new BookingConflictError(
-          "Selected hall and time slot was just reserved by another request."
-        );
       }
-      if (isSqliteLockError(err) && attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 25 + Math.random() * 80));
-        continue;
-      }
-      throw err;
-    }
+
+      const holdExpiresAt =
+        nextStatus === "ON_HOLD"
+          ? new Date(Date.now() + (params.holdHours || 24) * 60 * 60 * 1000)
+          : null;
+
+      const updated = await tx.booking.update({
+        where: { id: existing.id },
+        data: {
+          status: nextStatus,
+          hallId: nextHallId,
+          eventDate: nextDate,
+          timeSlot: nextSlot,
+          holdExpiresAt,
+          notes: params.notes !== undefined ? params.notes : existing.notes,
+        },
+        include: { hall: true, customer: true, venue: true },
+      });
+
+      return updated;
+    }, TX_OPTIONS);
+  } catch (err) {
+    throw toConflictError(err);
   }
-  throw new BookingConflictError("Concurrency conflict. Please retry.");
 }

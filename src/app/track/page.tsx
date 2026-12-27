@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   FileText,
-  Lock,
   MessageCircle,
   Search,
   ShieldCheck,
@@ -44,7 +43,6 @@ interface TrackedBooking {
     paidAt: string;
     receiptUrl: string;
   }[];
-  paymentCount: number;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -59,21 +57,20 @@ const STATUS_BADGE: Record<string, string> = {
 function TrackContent() {
   const searchParams = useSearchParams();
   const initialRef = searchParams.get("ref") || "";
+  const token = searchParams.get("token") || "";
 
   const [refCode, setRefCode] = useState(initialRef);
-  const [digits, setDigits] = useState("");
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [verified, setVerified] = useState(false);
   const [booking, setBooking] = useState<TrackedBooking | null>(null);
 
-  async function lookup(code: string, phoneLast4: string) {
+  async function lookup(code: string, credential: { phone: string } | { token: string }) {
     if (!code.trim()) return;
     setLoading(true);
     setError("");
     try {
-      const qs = new URLSearchParams({ ref: code.trim() });
-      if (phoneLast4.trim()) qs.set("digits", phoneLast4.trim());
+      const qs = new URLSearchParams({ ref: code.trim(), ...credential });
       const res = await fetch(`/api/public/track?${qs.toString()}`);
       const data = await res.json();
       if (!res.ok) {
@@ -82,7 +79,6 @@ function TrackContent() {
         return;
       }
       setBooking(data.booking);
-      setVerified(Boolean(data.verified));
     } catch {
       setError("Network error while looking up booking.");
     } finally {
@@ -91,27 +87,27 @@ function TrackContent() {
   }
 
   useEffect(() => {
-    if (initialRef) {
-      lookup(initialRef, "");
+    if (initialRef && token) {
+      lookup(initialRef, { token });
     }
-  }, [initialRef]);
+  }, [initialRef, token]);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <div className="text-center">
         <h1 className="text-3xl font-bold text-slate-900">Track Your Booking</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Enter your VenueFlow booking reference code. Add the last 4 digits of your phone number to unlock downloadable bilingual PDF receipts.
+          Enter your booking reference and the phone number you booked with to see your status and receipts.
         </p>
         <p className="mt-1 font-bn text-xs text-slate-500">
-          রেফারেন্স কোড দিয়ে বুকিং স্ট্যাটাস দেখুন। রসিদ ডাউনলোড করতে ফোনের শেষ ৪টি সংখ্যা দিন।
+          বুকিং রেফারেন্স ও যে ফোন নম্বর দিয়ে বুক করেছেন তা দিন। স্ট্যাটাস ও রসিদ দেখতে পাবেন।
         </p>
       </div>
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          lookup(refCode, digits);
+          lookup(refCode, { phone });
         }}
         className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
       >
@@ -128,13 +124,13 @@ function TrackContent() {
             />
           </div>
           <div className="sm:col-span-3">
-            <label className="text-xs font-semibold text-slate-700">Phone Last 4</label>
+            <label className="text-xs font-semibold text-slate-700">Phone Number</label>
             <input
-              type="text"
-              maxLength={4}
-              placeholder="e.g. 3344"
-              value={digits}
-              onChange={(e) => setDigits(e.target.value.replace(/\D/g, ""))}
+              type="tel"
+              required
+              placeholder="017XXXXXXXX"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
               className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-brand-500"
             />
           </div>
@@ -149,9 +145,6 @@ function TrackContent() {
             </button>
           </div>
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">
-          Demo sample: <button type="button" className="font-mono font-semibold text-brand-700 underline" onClick={() => { setRefCode("VF-2612-AMN1"); setDigits("3344"); lookup("VF-2612-AMN1", "3344"); }}>VF-2612-AMN1 (3344)</button>
-        </p>
       </form>
 
       {error && (
@@ -246,20 +239,12 @@ function TrackContent() {
             <div className="mt-6 border-t border-slate-100 pt-5">
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  {verified ? (
-                    <ShieldCheck className="h-5 w-5 text-emerald-600" />
-                  ) : (
-                    <Lock className="h-4 w-4 text-amber-600" />
-                  )}
-                  Payment Receipts ({booking.paymentCount})
+                  <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                  Payment Receipts ({booking.payments.length})
                 </h3>
               </div>
 
-              {!verified ? (
-                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                  Enter the last 4 digits of the customer phone number (<code>{booking.customerPhone}</code>) above to unlock downloadable bilingual PDF receipts.
-                </div>
-              ) : booking.payments.length === 0 ? (
+              {booking.payments.length === 0 ? (
                 <p className="mt-3 text-sm text-slate-500">No payments recorded yet.</p>
               ) : (
                 <div className="mt-3 space-y-2.5">

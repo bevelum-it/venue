@@ -18,6 +18,12 @@ function getDateOffset(daysFromToday: number): string {
 }
 
 async function main() {
+  // Demo logins are public knowledge, so they must never reach a hosted database.
+  const host = new URL(process.env.DATABASE_URL || "postgresql://missing").hostname;
+  if (!["localhost", "127.0.0.1"].includes(host)) {
+    throw new Error(`Refusing to add demo accounts to "${host}". Use "npm run account:set" instead.`);
+  }
+
   console.log("Seeding VenueFlow database...");
 
   const adminPass = await bcrypt.hash("Admin@123", 10);
@@ -49,21 +55,21 @@ async function main() {
   const logno2 = getDateOffset(19);
   const offSeason1 = getDateOffset(35);
 
-  // 2. Verified Venue 1: Aman Ullah Convention Center
+  // 2. Verified Venue 1: Demo Surma Convention Center
   const amanVenue = await prisma.venue.upsert({
-    where: { slug: "aman-ullah-convention-center" },
+    where: { slug: "demo-surma-convention-center" },
     update: {},
     create: {
-      name: "Aman Ullah Convention Center",
-      nameBn: "আমান উল্লাহ কনভেনশন সেন্টার",
-      slug: "aman-ullah-convention-center",
+      name: "Demo Surma Convention Center",
+      nameBn: "ডেমো সুরমা কনভেনশন সেন্টার",
+      slug: "demo-surma-convention-center",
       status: "VERIFIED",
       city: "Sylhet",
       area: "Zindabazar",
       address: "Plot 14, Kumarpara Road, Zindabazar, Sylhet 3100",
       phone: "01711000001",
       whatsapp: "01711000001",
-      email: "info@amanullah.bd",
+      email: "info@surma.example",
       description:
         "Sylhet's premier air-conditioned convention complex designed for grand weddings, walima receptions, holud nights, corporate conferences, and diplomatic banquets with ample secured parking.",
       descriptionBn:
@@ -93,13 +99,13 @@ async function main() {
     },
   });
 
-  // Staff for Aman Ullah
+  // Staff for Demo Surma
   await prisma.user.upsert({
     where: { phone: "01711000001" },
     update: {},
     create: {
-      name: "Syed Aman Ullah",
-      email: "owner@amanullah.bd",
+      name: "Demo Owner",
+      email: "owner@surma.example",
       phone: "01711000001",
       passwordHash: venuePass,
       role: "VENUE_OWNER",
@@ -113,7 +119,7 @@ async function main() {
     update: {},
     create: {
       name: "Farhana Akter",
-      email: "reception@amanullah.bd",
+      email: "reception@surma.example",
       phone: "01711000002",
       passwordHash: venuePass,
       role: "RECEPTIONIST",
@@ -126,7 +132,7 @@ async function main() {
     update: {},
     create: {
       name: "Kamrul Hasan",
-      email: "finance@amanullah.bd",
+      email: "finance@surma.example",
       phone: "01711000003",
       passwordHash: venuePass,
       role: "FINANCE_STAFF",
@@ -134,7 +140,7 @@ async function main() {
     },
   });
 
-  // Halls for Aman Ullah
+  // Halls for Demo Surma
   let grandCrystal = await prisma.hall.findFirst({
     where: { venueId: amanVenue.id, name: "Grand Crystal Hall" },
   });
@@ -220,7 +226,7 @@ async function main() {
     });
   }
 
-  // Event Packages for Aman Ullah
+  // Event Packages for Demo Surma
   const existingPkgs = await prisma.eventPackage.count({ where: { venueId: amanVenue.id } });
   if (existingPkgs === 0) {
     await prisma.eventPackage.createMany({
@@ -266,7 +272,7 @@ async function main() {
     });
   }
 
-  // Customers & Bookings for Aman Ullah
+  // Customers & Bookings for Demo Surma
   const cust1 = await prisma.customer.upsert({
     where: { venueId_phone: { venueId: amanVenue.id, phone: "01715223344" } },
     update: {},
@@ -303,7 +309,7 @@ async function main() {
       name: "Sylhet Tech Forum",
       phone: "01911887766",
       whatsapp: "01911887766",
-      email: "events@sylhettech.org",
+      email: "events@forum.example",
       address: "Zindabazar, Sylhet",
     },
   });
@@ -510,21 +516,21 @@ async function main() {
     });
   }
 
-  // 3. Verified Venue 2: Kushiara International Convention Hall (Isolated tenant!)
+  // 3. Verified Venue 2: Demo Barak Convention Hall (Isolated tenant!)
   const kushiaraVenue = await prisma.venue.upsert({
-    where: { slug: "kushiara-international-convention-hall" },
+    where: { slug: "demo-barak-convention-hall" },
     update: {},
     create: {
-      name: "Kushiara International Convention Hall",
-      nameBn: "কুশিয়ারা ইন্টারন্যাশনাল কনভেনশন হল",
-      slug: "kushiara-international-convention-hall",
+      name: "Demo Barak Convention Hall",
+      nameBn: "ডেমো বরাক কনভেনশন হল",
+      slug: "demo-barak-convention-hall",
       status: "VERIFIED",
       city: "Sylhet",
       area: "South Surma",
       address: "Station Road, South Surma, Sylhet 3100",
       phone: "01711000004",
       whatsapp: "01711000004",
-      email: "info@kushiara.bd",
+      email: "info@barak.example",
       description:
         "Expansive riverside convention destination in South Surma with dual banquet halls, landscaped courtyard lawn, and VIP parking for up to 200 vehicles.",
       descriptionBn:
@@ -555,7 +561,7 @@ async function main() {
     update: {},
     create: {
       name: "Tariqul Islam",
-      email: "owner@kushiara.bd",
+      email: "owner@barak.example",
       phone: "01711000004",
       passwordHash: venuePass,
       role: "VENUE_OWNER",
@@ -605,9 +611,9 @@ async function main() {
     update: {},
     create: {
       venueId: kushiaraVenue.id,
-      name: "Kushiara Confidential Client",
+      name: "Barak Confidential Client",
       phone: "01799112233",
-      internalNotes: "Must NEVER be visible to Aman Ullah tenant.",
+      internalNotes: "Must NEVER be visible to Demo Surma tenant.",
     },
   });
 
@@ -650,21 +656,21 @@ async function main() {
     });
   }
 
-  // 4. Verified Venue 3: Shahjalal Grand Palace (STARTING_FROM pricing)
+  // 4. Verified Venue 3: Demo Garden Palace (STARTING_FROM pricing)
   const palaceVenue = await prisma.venue.upsert({
-    where: { slug: "shahjalal-grand-palace-sylhet" },
+    where: { slug: "demo-garden-palace-sylhet" },
     update: {},
     create: {
-      name: "Shahjalal Grand Palace",
-      nameBn: "শাহজালাল গ্র্যান্ড প্যালেস",
-      slug: "shahjalal-grand-palace-sylhet",
+      name: "Demo Garden Palace",
+      nameBn: "ডেমো গার্ডেন প্যালেস",
+      slug: "demo-garden-palace-sylhet",
       status: "VERIFIED",
       city: "Sylhet",
       area: "Upashahar",
       address: "Main Road, Block B, Shahjalal Upashahar, Sylhet",
       phone: "01711000005",
       whatsapp: "01711000005",
-      email: "booking@shahjalalpalace.bd",
+      email: "booking@garden.example",
       description:
         "Elegant royal-themed party centre in the heart of Upashahar, popular for family receptions, engagements, and community dinners.",
       descriptionBn:
@@ -690,7 +696,7 @@ async function main() {
     update: {},
     create: {
       name: "Rafiqul Islam",
-      email: "owner@shahjalalpalace.bd",
+      email: "owner@garden.example",
       phone: "01711000005",
       passwordHash: venuePass,
       role: "VENUE_OWNER",
@@ -723,21 +729,21 @@ async function main() {
     });
   }
 
-  // 5. Pending KYC Venue 4: Zindabazar Heritage Banquet (Hidden from public until Super Admin approves)
+  // 5. Pending KYC Venue 4: Demo Heritage Banquet (Hidden from public until Super Admin approves)
   const pendingVenue = await prisma.venue.upsert({
-    where: { slug: "zindabazar-heritage-banquet" },
+    where: { slug: "demo-heritage-banquet" },
     update: {},
     create: {
-      name: "Zindabazar Heritage Banquet",
-      nameBn: "জিন্দাবাজার হেরিটেজ ব্যাংকোয়েট",
-      slug: "zindabazar-heritage-banquet",
+      name: "Demo Heritage Banquet",
+      nameBn: "ডেমো হেরিটেজ ব্যাংকোয়েট",
+      slug: "demo-heritage-banquet",
       status: "PENDING_KYC",
       city: "Sylhet",
       area: "Zindabazar",
       address: "Jail Road Corner, Zindabazar, Sylhet",
       phone: "01711000006",
       whatsapp: "01711000006",
-      email: "owner@heritage.bd",
+      email: "owner@heritage.example",
       description: "Boutique heritage banquet awaiting Bevelum IT KYC verification.",
       coverImageUrl:
         "https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1600&q=80",
@@ -754,7 +760,7 @@ async function main() {
     update: {},
     create: {
       name: "Nasir Uddin",
-      email: "owner@heritage.bd",
+      email: "owner@heritage.example",
       phone: "01711000006",
       passwordHash: venuePass,
       role: "VENUE_OWNER",
@@ -801,7 +807,7 @@ async function main() {
           action: "VENUE_VERIFIED",
           targetType: "Venue",
           targetId: amanVenue.id,
-          details: "Approved KYC documents for Aman Ullah Convention Center (Pilot #1).",
+          details: "Approved KYC documents for Demo Surma Convention Center (Pilot #1).",
         },
         {
           venueId: kushiaraVenue.id,
@@ -809,7 +815,7 @@ async function main() {
           action: "VENUE_VERIFIED",
           targetType: "Venue",
           targetId: kushiaraVenue.id,
-          details: "Approved KYC documents for Kushiara International Convention Hall (Pilot #2).",
+          details: "Approved KYC documents for Demo Barak Convention Hall (Pilot #2).",
         },
         {
           venueId: pendingVenue.id,
@@ -817,7 +823,7 @@ async function main() {
           action: "VENUE_REGISTERED",
           targetType: "Venue",
           targetId: pendingVenue.id,
-          details: "Submitted KYC registration for Zindabazar Heritage Banquet.",
+          details: "Submitted KYC registration for Demo Heritage Banquet.",
         },
       ],
     });
@@ -825,10 +831,10 @@ async function main() {
 
   console.log("Seed completed successfully!");
   console.log("Super Admin: admin@bevelum.it / 01700000000 / Admin@123");
-  console.log("Aman Ullah Owner: owner@amanullah.bd / 01711000001 / Venue@123");
-  console.log("Aman Ullah Reception: reception@amanullah.bd / 01711000002 / Venue@123");
-  console.log("Aman Ullah Finance: finance@amanullah.bd / 01711000003 / Venue@123");
-  console.log("Kushiara Owner: owner@kushiara.bd / 01711000004 / Venue@123");
+  console.log("Demo Surma Owner: owner@surma.example / 01711000001 / Venue@123");
+  console.log("Demo Surma Reception: reception@surma.example / 01711000002 / Venue@123");
+  console.log("Demo Surma Finance: finance@surma.example / 01711000003 / Venue@123");
+  console.log("Demo Barak Owner: owner@barak.example / 01711000004 / Venue@123");
 }
 
 main()

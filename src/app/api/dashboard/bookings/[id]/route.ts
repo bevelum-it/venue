@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
 import { updateBookingStatusOrScheduleWithLock } from "@/lib/booking-engine";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
-import { TimeSlotType } from "@/lib/pricing";
+import { isCalendarDate, isTimeSlot, TimeSlotType } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function PATCH(
@@ -27,6 +27,13 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid status." }, { status: 400 });
     }
 
+    if (
+      (body.eventDate && !isCalendarDate(String(body.eventDate))) ||
+      (body.timeSlot && !isTimeSlot(String(body.timeSlot)))
+    ) {
+      return NextResponse.json({ error: "Invalid event date or time slot." }, { status: 400 });
+    }
+
     const updated = await updateBookingStatusOrScheduleWithLock({
       bookingId: id,
       venueId: session.venueId, // STRICT tenant scoping
@@ -39,7 +46,7 @@ export async function PATCH(
     });
 
     const appUrl = getAppUrl();
-    const trackingUrl = `${appUrl}/track?ref=${updated.referenceCode}`;
+    const trackingUrl = `${appUrl}/track?ref=${updated.referenceCode}&token=${updated.trackingToken}`;
     const whatsappCustomerUrl = buildWhatsAppUrl(
       updated.customer.whatsapp || updated.customer.phone,
       `Assalamu Alaikum ${updated.customer.name},\nYour booking ${updated.referenceCode} at ${updated.venue.name} (${updated.hall.name}) on ${updated.eventDate} (${updated.timeSlot}) is now: ${updated.status}.\nTrack status & receipts: ${trackingUrl}`

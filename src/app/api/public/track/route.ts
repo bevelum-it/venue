@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeBookingLedger } from "@/lib/ledger";
-import { buildWhatsAppUrl } from "@/lib/phone";
+import { buildWhatsAppUrl, normalizeBdPhone } from "@/lib/phone";
 import { expireStaleHolds } from "@/lib/booking-engine";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
@@ -11,7 +12,8 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const ref = (searchParams.get("ref") || "").trim().toUpperCase();
-    const digits = (searchParams.get("digits") || "").replace(/\D/g, "");
+    const token = searchParams.get("token") || "";
+    const phone = normalizeBdPhone(searchParams.get("phone") || "");
 
     if (!ref) {
       return NextResponse.json(
@@ -19,6 +21,9 @@ export async function GET(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    await rateLimit("track-ip", clientIp(req.headers), 100, 15 * 60);
+    if (!token) await rateLimit("track-ref", ref, 10, 15 * 60);
 
     const booking = await prisma.booking.findUnique({
       where: { referenceCode: ref },
@@ -32,27 +37,21 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    if (!booking) {
+    // Same answer for a wrong code and a wrong phone, so neither can be guessed separately.
+    if (!booking || (booking.trackingToken !== token && booking.customer.phone !== phone)) {
       return NextResponse.json(
-        { error: "No booking found with that reference code." },
+        { error: "No booking found with that reference and phone number." },
         { status: 404 }
       );
     }
 
-    const last4 = booking.customer.phone.slice(-4);
-    const verified = digits.length === 4 && digits === last4;
     const ledger = computeBookingLedger(
       booking.totalRentPayable,
       booking.securityDepositRequired,
       booking.payments
     );
 
-    const maskedName = verified
-      ? booking.customer.name
-      : `${booking.customer.name.slice(0, 2)}***`;
-
     return NextResponse.json({
-      verified,
       booking: {
         referenceCode: booking.referenceCode,
         status: booking.status,
@@ -61,8 +60,8 @@ export async function GET(req: NextRequest) {
         eventType: booking.eventType,
         guestCount: booking.guestCount,
         holdExpiresAt: booking.holdExpiresAt,
-        customerName: maskedName,
-        customerPhone: verified ? booking.customer.phone : `*******${last4}`,
+        customerName: booking.customer.name,
+        customerPhone: booking.customer.phone,
         venue: booking.venue,
         hall: booking.hall,
         whatsappVenueUrl: buildWhatsAppUrl(
@@ -70,20 +69,16 @@ export async function GET(req: NextRequest) {
           `Hello ${booking.venue.name}, I am inquiring about my booking ${booking.referenceCode} on ${booking.eventDate}.`
         ),
         ledger,
-        // Receipts & detailed transaction refs only unlocked after verifying last 4 digits of phone
-        payments: verified
-          ? booking.payments.map((p) => ({
-              id: p.id,
-              receiptNumber: p.receiptNumber,
-              category: p.category,
-              amount: p.amount,
-              method: p.method,
-              transactionRef: p.transactionRef,
-              paidAt: p.paidAt,
-              receiptUrl: `/receipt/${p.receiptNumber}?digits=${digits}`,
-            }))
-          : [],
-        paymentCount: booking.payments.length,
+        payments: booking.payments.map((p) => ({
+          id: p.id,
+          receiptNumber: p.receiptNumber,
+          category: p.category,
+          amount: p.amount,
+          method: p.method,
+          transactionRef: p.transactionRef,
+          paidAt: p.paidAt,
+          receiptUrl: `/receipt/${p.receiptNumber}?token=${booking.trackingToken}`,
+        })),
       },
     });
   } catch (err) {

@@ -3,7 +3,7 @@ export type Lang = "en" | "bn";
 export const DICT = {
   en: {
     brandTagline: "Convention Hall & Event Venue SaaS",
-    searchPlaceholder: "Search convention hall name (e.g. Aman Ullah, Kushiara)...",
+    searchPlaceholder: "Search convention hall name (e.g. Demo Surma)...",
     areaPlaceholder: "Area or city (e.g. Sylhet, Zindabazar)",
     guestsLabel: "Min Guests",
     dateLabel: "Event Date",
@@ -40,7 +40,7 @@ export const DICT = {
   },
   bn: {
     brandTagline: "কনভেনশন হল ও ইভেন্ট ভেন্যু সাস প্ল্যাটফর্ম",
-    searchPlaceholder: "কনভেনশন হলের নাম লিখুন (যেমন: আমান উল্লাহ, কুশিয়ারা)...",
+    searchPlaceholder: "কনভেনশন হলের নাম লিখুন (যেমন: ডেমো সুরমা)...",
     areaPlaceholder: "এলাকা বা শহর (যেমন: সিলেট, জিন্দাবাজার)",
     guestsLabel: "ন্যূনতম অতিথি",
     dateLabel: "ইভেন্টের তারিখ",

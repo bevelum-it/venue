@@ -1,0 +1,158 @@
+// Security checks against a running local app: npm run verify:security
+// Needs db:dev, db:migrate, db:seed and a server on APP_URL (default http://localhost:3000).
+import assert from "node:assert/strict";
+import { SignJWT } from "jose";
+import { prisma } from "../src/lib/prisma";
+import { matchTotpStep, totpCode } from "../src/lib/totp";
+
+const BASE = process.env.APP_URL || "http://localhost:3000";
+const run = Date.now().toString();
+const ip = `test-${run}`;
+const phoneA = `018${run.slice(-8)}`;
+const phoneB = `019${run.slice(-8)}`;
+
+async function call(path: string, body?: unknown, cookie = "", method = body ? "POST" : "GET") {
+  const res = await fetch(BASE + path, {
+    method,
+    redirect: "manual",
+    headers: { "Content-Type": "application/json", "x-forwarded-for": ip, cookie },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json: any = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, text, json, headers: res.headers, cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "" };
+}
+const login = (identifier: string, password: string, otpCode?: string) =>
+  call("/api/auth/login", { identifier, password, otpCode });
+const pass = (name: string) => console.log(`  PASS: ${name}`);
+
+async function main() {
+  assert(/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || ""), "Run this on a local database only.");
+
+  // RFC 6238 test vector
+  const rfc = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+  assert.equal(totpCode(rfc, 1), "287082");
+  assert.equal(matchTotpStep(rfc, "287082", 59_000), 1);
+  assert.equal(matchTotpStep(rfc, "287082", 200_000), null);
+  pass("Authenticator codes match RFC 6238 and expire");
+
+  const owner = (await login("owner@surma.example", "Venue@123")).cookie;
+  assert(owner, "owner login");
+
+  // --- accounts
+  const created = await call("/api/dashboard/staff", { name: "Test Staff", phone: phoneA, role: "RECEPTIONIST", password: "first-pass-1" }, owner);
+  assert.equal(created.status, 201);
+  const staffId = created.json.user.id;
+  let staff = (await login(phoneA, "first-pass-1")).cookie;
+
+  assert.equal((await call("/api/auth/2fa", { action: "setup", password: "wrong" }, staff)).status, 400);
+  const { secret } = (await call("/api/auth/2fa", { action: "setup", password: "first-pass-1" }, staff)).json;
+  const step = Math.floor(Date.now() / 30_000);
+  const enabled = await call("/api/auth/2fa", { action: "enable", password: "first-pass-1", code: totpCode(secret, step) }, staff);
+  assert.equal(enabled.status, 200);
+  assert.equal((await call("/api/auth/me", undefined, staff)).status, 401);
+  pass("Turning on 2FA signs out older sessions");
+
+  const asked = await login(phoneA, "first-pass-1");
+  assert.equal(asked.json.requires2FA, true);
+  assert.equal(asked.cookie, "");
+  assert.equal((await login(phoneA, "first-pass-1", "123456")).status, 401);
+  const next = totpCode(secret, step + 1);
+  const ok = await login(phoneA, "first-pass-1", next);
+  assert.equal(ok.status, 200);
+  assert.equal((await login(phoneA, "first-pass-1", next)).status, 401);
+  pass("2FA rejects the old demo code and a reused code");
+
+  staff = ok.cookie;
+  assert.equal((await call("/api/auth/me", undefined, staff)).status, 200);
+  assert.equal((await call("/api/dashboard/staff", { id: staffId, isActive: false }, owner, "PATCH")).status, 200);
+  assert.equal((await call("/api/auth/me", undefined, staff)).status, 401);
+  pass("Deactivated staff lose access at once");
+
+  const admin = await prisma.user.findFirstOrThrow({ where: { role: "SUPER_ADMIN" } });
+  const forged = await new SignJWT({ userId: admin.id, role: "SUPER_ADMIN", sessionVersion: admin.sessionVersion })
+    .setProtectedHeader({ alg: "HS256" })
+    .setExpirationTime("1h")
+    .sign(new TextEncoder().encode("venueflow-bevelum-it-mvp-secret-key-2026"));
+  assert.equal((await call("/api/admin/venues", undefined, `vf_session=${forged}`)).status, 401);
+  assert.equal((await call("/api/admin/venues", undefined, owner)).status, 403);
+  pass("Session signed with the old public secret is refused; owner cannot use admin API");
+
+  const statuses: number[] = [];
+  for (let i = 0; i < 16; i++) statuses.push((await login(`nobody-${run}@x.example`, "bad")).status);
+  assert.deepEqual([statuses[14], statuses[15]], [401, 429]);
+  pass("Login is blocked after 15 attempts on one account");
+
+  // --- tracker, receipt, public page
+  const seeded = await prisma.booking.findUniqueOrThrow({
+    where: { referenceCode: "VF-2612-AMN1" },
+    include: { customer: true, payments: true, venue: true },
+  });
+  const track = "/api/public/track?ref=VF-2612-AMN1";
+  const blind = await call(track);
+  assert.equal(blind.status, 404);
+  assert(!blind.text.includes("3344"));
+  assert.equal((await call(`${track}&phone=01700000009`)).status, 404);
+  assert.equal((await call(`${track}&phone=${seeded.customer.phone}`)).status, 200);
+  assert.equal((await call(`${track}&token=${seeded.trackingToken}`)).status, 200);
+  const receipt = `/receipt/${seeded.payments[0].receiptNumber}`;
+  assert(!(await call(`${receipt}?digits=3344`)).text.includes(seeded.customer.name));
+  assert((await call(`${receipt}?token=${seeded.trackingToken}`)).text.includes(seeded.customer.name));
+  pass("Tracker and receipts open only with the full phone number or secret link");
+
+  const page = await call(`/v/${seeded.venue.slug}`);
+  assert.equal(page.status, 200);
+  assert(!page.text.includes(seeded.venue.kycTinNumber!) && !page.text.includes("kycNotes"));
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  pass("Public venue page has no KYC data");
+
+  // --- public booking rules
+  const halls = await prisma.hall.findMany({ where: { venueId: seeded.venueId }, orderBy: { capacityDining: "desc" } });
+  const pkg = await prisma.eventPackage.findFirstOrThrow({ where: { hallId: halls[0].id } });
+  const good = { venueSlug: seeded.venue.slug, hallId: halls[0].id, eventDate: "2027-09-14", timeSlot: "NIGHT", guestCount: 300, customerName: "Test Customer", customerPhone: phoneB };
+  const bad = {
+    "past date": { eventDate: "2025-01-01" },
+    "impossible date": { eventDate: "2027-02-31" },
+    "too many guests": { guestCount: 99999 },
+    "package for another slot": { packageId: pkg.id, timeSlot: "FULL_DAY" },
+    "package for another hall": { packageId: pkg.id, hallId: halls[1].id },
+  };
+  // One phone may only try 5 times an hour, so each bad request uses its own number.
+  let n = 10;
+  for (const [name, change] of Object.entries(bad)) {
+    const r = await call("/api/public/bookings", { ...good, customerPhone: `017${run.slice(-6)}${n++}`, ...change });
+    assert.equal(r.status, 400, `${name}: ${r.text}`);
+  }
+  pass("Bad dates, guest counts and packages are refused");
+
+  assert.equal((await call("/api/public/bookings", { ...good, packageId: pkg.id })).status, 201);
+  assert.equal((await call("/api/public/bookings", { ...good, customerName: "Impostor", customerWhatsapp: "01700000009" })).status, 201);
+  const customer = await prisma.customer.findFirstOrThrow({ where: { phone: phoneB } });
+  assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", phoneB]);
+  pass("A stranger's request cannot change an existing customer's contact details");
+
+  // --- money
+  const booking = (await call("/api/dashboard/bookings", { ...good, status: "CONFIRMED" }, owner)).json.booking;
+  const pay = (category: string, amount: number) =>
+    call("/api/dashboard/payments", { bookingId: booking.id, category, amount, method: "CASH" }, owner);
+  assert.equal((await pay("SECURITY_DEPOSIT", 25000)).status, 201);
+  const refunds = await Promise.all([1, 2, 3, 4, 5].map(() => pay("DEPOSIT_REFUND", 25000)));
+  assert.deepEqual(refunds.map((r) => r.status).sort(), [201, 400, 400, 400, 400]);
+  pass("Five refunds at once pay the deposit back only once");
+  console.log("\nALL SECURITY CHECKS PASSED");
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.booking.deleteMany({ where: { customer: { phone: phoneB } } });
+    await prisma.customer.deleteMany({ where: { phone: phoneB } });
+    await prisma.user.deleteMany({ where: { phone: phoneA } });
+    await prisma.$disconnect();
+  });

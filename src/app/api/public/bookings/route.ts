@@ -1,34 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { buildWhatsAppUrl, getAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
-import { calculateBookingEstimate, TimeSlotType } from "@/lib/pricing";
+import { calculateBookingEstimate, isCalendarDate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { createBookingWithLock } from "@/lib/booking-engine";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
   try {
+    // Mobile operators put many customers behind one IP, so the per-IP limit is loose.
+    await rateLimit("booking-ip", clientIp(req.headers), 40, 60 * 60);
     const body = await req.json();
     const venueSlug = String(body.venueSlug || "").trim();
     const hallId = String(body.hallId || "").trim();
     const packageId = body.packageId ? String(body.packageId).trim() : null;
     const eventDate = String(body.eventDate || "").trim();
     const timeSlot = (body.timeSlot || "NIGHT") as TimeSlotType;
-    const eventType = String(body.eventType || "WEDDING").trim();
-    const guestCount = Math.max(20, Number(body.guestCount) || 300);
+    const eventType = String(body.eventType || "WEDDING").trim().slice(0, 30);
+    const guestCount = Math.max(20, Math.round(Number(body.guestCount)) || 300);
 
-    const customerName = String(body.customerName || "").trim();
+    const customerName = String(body.customerName || "").trim().slice(0, 100);
     const customerPhone = normalizeBdPhone(String(body.customerPhone || ""));
     const customerWhatsapp = body.customerWhatsapp
       ? normalizeBdPhone(String(body.customerWhatsapp))
       : customerPhone;
     const customerEmail = body.customerEmail ? String(body.customerEmail).trim() : null;
-    const notes = body.notes ? String(body.notes).trim() : null;
+    const notes = body.notes ? String(body.notes).trim().slice(0, 1000) : null;
 
-    if (!venueSlug || !hallId || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) {
+    if (!venueSlug || !hallId || !isCalendarDate(eventDate)) {
       return NextResponse.json(
         { error: "Valid venue, hall, and event date (YYYY-MM-DD) are required." },
         { status: 400 }
       );
+    }
+    if (eventDate < todayInDhaka()) {
+      return NextResponse.json({ error: "The event date has already passed." }, { status: 400 });
     }
     if (!customerName || !isValidBdPhone(customerPhone)) {
       return NextResponse.json(
@@ -39,6 +45,7 @@ export async function POST(req: NextRequest) {
     if (!["DAY", "NIGHT", "FULL_DAY"].includes(timeSlot)) {
       return NextResponse.json({ error: "Invalid time slot." }, { status: 400 });
     }
+    await rateLimit("booking-phone", customerPhone, 5, 60 * 60);
 
     const venue = await prisma.venue.findFirst({
       where: { slug: venueSlug, status: "VERIFIED" },
@@ -54,11 +61,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Selected hall not found." }, { status: 404 });
     }
 
+    const maxGuests = Math.max(hall.capacityDining, hall.capacityWaiting, hall.capacitySeminar);
+    if (guestCount > maxGuests) {
+      return NextResponse.json(
+        { error: `This hall holds up to ${maxGuests} guests.` },
+        { status: 400 }
+      );
+    }
+
     const pkg = packageId
       ? await prisma.eventPackage.findFirst({
-          where: { id: packageId, venueId: venue.id, isPublic: true },
+          where: {
+            id: packageId,
+            venueId: venue.id,
+            isPublic: true,
+            slotType: timeSlot,
+            OR: [{ hallId: null }, { hallId: hall.id }],
+          },
         })
       : null;
+    if (packageId && !pkg) {
+      return NextResponse.json(
+        { error: "This package is not available for the selected hall and time slot." },
+        { status: 400 }
+      );
+    }
 
     const addons = {
       outsideCatering: body.includeOutsideCatering ? pkg?.outsideCateringCharge || 20000 : 0,
@@ -77,7 +104,7 @@ export async function POST(req: NextRequest) {
       addons,
     });
 
-    // Upsert customer strictly within this venue tenant
+    // Anyone can type any phone number here, so an existing customer's details are never overwritten.
     const customer = await prisma.customer.upsert({
       where: {
         venueId_phone: {
@@ -85,11 +112,7 @@ export async function POST(req: NextRequest) {
           phone: customerPhone,
         },
       },
-      update: {
-        name: customerName,
-        whatsapp: customerWhatsapp,
-        email: customerEmail || undefined,
-      },
+      update: {},
       create: {
         venueId: venue.id,
         name: customerName,
@@ -116,7 +139,10 @@ export async function POST(req: NextRequest) {
       vatAmount: estimate.vatAmount,
       totalRentPayable: estimate.totalRentPayable,
       securityDepositRequired: estimate.securityDepositRequired,
-      notes,
+      notes:
+        customer.name === customerName
+          ? notes
+          : [`Requested by: ${customerName}`, notes].filter(Boolean).join("\n"),
     });
 
     const appUrl = getAppUrl();
@@ -145,7 +171,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         referenceCode: booking.referenceCode,
-        trackingUrl: `/track?ref=${booking.referenceCode}`,
+        trackingUrl: `/track?ref=${booking.referenceCode}&token=${booking.trackingToken}`,
         whatsappVenueUrl,
         summary: {
           venueName: venue.name,

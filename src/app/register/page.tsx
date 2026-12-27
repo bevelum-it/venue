@@ -106,8 +106,8 @@ export default function RegisterVenuePage() {
                 <input
                   required
                   type="password"
-                  minLength={6}
-                  placeholder="Password (6+ chars)"
+                  minLength={8}
+                  placeholder="Password (8+ chars)"
                   value={form.password}
                   onChange={(e) => update("password", e.target.value)}
                   className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"

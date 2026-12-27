@@ -118,6 +118,9 @@ export default function SuperAdminPage() {
             <Link href="/" className="text-xs font-semibold text-slate-300 hover:text-white">
               Public Site
             </Link>
+            <Link href="/account" className="text-xs font-semibold hover:underline">
+              Account security
+            </Link>
             <button
               type="button"
               onClick={logout}

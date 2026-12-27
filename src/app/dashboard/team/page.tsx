@@ -58,12 +58,15 @@ export default function DashboardTeamPage() {
     load();
   }
 
-  async function toggle2FA(member: StaffMember) {
-    await fetch("/api/dashboard/staff", {
+  async function updateStaff(id: string, change: { isActive?: boolean; resetTwoFactor?: boolean }) {
+    setErr("");
+    setMsg("");
+    const res = await fetch("/api/dashboard/staff", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: member.id, twoFactorEnabled: !member.twoFactorEnabled }),
+      body: JSON.stringify({ id, ...change }),
     });
+    if (!res.ok) setErr((await res.json()).error || "Update failed.");
     load();
   }
 
@@ -72,7 +75,7 @@ export default function DashboardTeamPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Roles & Security</h1>
         <p className="text-sm text-slate-600">
-          Assign Receptionist, Venue Manager, and Finance Staff accounts. Toggle 2FA OTP security for privileged users (Demo OTP: <code>123456</code>).
+          Assign Receptionist, Venue Manager, and Finance Staff accounts. Each person turns on two-factor login from their own Account security page.
         </p>
       </div>
 
@@ -112,7 +115,7 @@ export default function DashboardTeamPage() {
         <input
           required
           type="password"
-          minLength={6}
+          minLength={8}
           placeholder="Password"
           value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -133,7 +136,8 @@ export default function DashboardTeamPage() {
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Phone / Email</th>
               <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">2FA Protection</th>
+              <th className="px-4 py-3">Two-factor login</th>
+              <th className="px-4 py-3">Access</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -148,18 +152,32 @@ export default function DashboardTeamPage() {
                   {m.role.replace("_", " ")}
                 </td>
                 <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    onClick={() => toggle2FA(m)}
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
-                      m.twoFactorEnabled
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                    }`}
-                  >
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    {m.twoFactorEnabled ? "Enabled" : "Disabled"}
-                  </button>
+                    {m.twoFactorEnabled ? "On" : "Off"}
+                  </span>
+                  {m.twoFactorEnabled && m.role !== "VENUE_OWNER" && (
+                    <button
+                      type="button"
+                      onClick={() => updateStaff(m.id, { resetTwoFactor: true })}
+                      className="ml-2 text-xs font-semibold text-brand-700 hover:underline"
+                    >
+                      Reset (lost phone)
+                    </button>
+                  )}
+                </td>
+                <td className="px-4 py-3">
+                  {m.role === "VENUE_OWNER" ? (
+                    <span className="text-xs text-slate-600">Owner</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => updateStaff(m.id, { isActive: !m.isActive })}
+                      className={`text-xs font-semibold hover:underline ${m.isActive ? "text-rose-700" : "text-emerald-700"}`}
+                    >
+                      {m.isActive ? "Deactivate" : "Activate"}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

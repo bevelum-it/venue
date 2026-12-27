@@ -154,7 +154,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
 
   const selectedHall = venue.halls.find((h) => h.id === selectedHallId) || venue.halls[0];
-  const hallPackages = venue.packages.filter((p) => !p.hallId || p.hallId === selectedHall?.id);
+  const hallPackages = venue.packages.filter(
+    (p) => p.slotType === timeSlot && (!p.hallId || p.hallId === selectedHall?.id)
+  );
   const selectedPkg = hallPackages.find((p) => p.id === selectedPackageId) || null;
 
   useEffect(() => {
@@ -220,7 +222,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
         body: JSON.stringify({
           venueSlug: venue.slug,
           hallId: selectedHall.id,
-          packageId: selectedPackageId || null,
+          packageId: selectedPkg?.id ?? null,
           eventDate: selectedDate,
           timeSlot,
           eventType,
@@ -712,7 +714,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       <div>
                         <label className="text-xs font-medium text-slate-700">Optional Package</label>
                         <select
-                          value={selectedPackageId}
+                          value={selectedPkg?.id ?? ""}
                           onChange={(e) => setSelectedPackageId(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >

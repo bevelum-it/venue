@@ -17,10 +17,10 @@ export default async function ReceiptPage({
   searchParams,
 }: {
   params: Promise<{ receiptNumber: string }>;
-  searchParams: Promise<{ digits?: string }>;
+  searchParams: Promise<{ token?: string }>;
 }) {
   const { receiptNumber } = await params;
-  const { digits } = await searchParams;
+  const { token } = await searchParams;
   const session = await getSession();
 
   const payment = await prisma.paymentTransaction.findUnique({
@@ -41,11 +41,10 @@ export default async function ReceiptPage({
     notFound();
   }
 
-  const last4 = payment.booking.customer.phone.slice(-4);
   const authorizedStaff =
     session &&
     (session.role === "SUPER_ADMIN" || session.venueId === payment.venueId);
-  const authorizedCustomer = Boolean(digits && digits.replace(/\D/g, "") === last4);
+  const authorizedCustomer = token === payment.booking.trackingToken;
 
   if (!authorizedStaff && !authorizedCustomer) {
     return (
@@ -53,11 +52,11 @@ export default async function ReceiptPage({
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <h1 className="text-xl font-bold text-slate-900">Receipt Verification Required</h1>
           <p className="mt-2 text-sm text-slate-600">
-            Please verify the last 4 digits of the customer phone number on the booking tracker page to access receipt{" "}
+            Open the booking tracker with your booking reference and phone number to access receipt{" "}
             <strong className="font-mono">{receiptNumber}</strong>.
           </p>
           <Link
-            href={`/track?ref=${payment.booking.referenceCode}`}
+            href="/track"
             className="mt-5 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
           >
             Verify on Track Page
@@ -76,7 +75,7 @@ export default async function ReceiptPage({
   const appUrl = getAppUrl();
   const whatsappUrl = buildWhatsAppUrl(
     payment.booking.customer.phone,
-    `Official Payment Receipt (${payment.receiptNumber})\nVenue: ${payment.venue.name}\nBooking Ref: ${payment.booking.referenceCode}\nAmount: BDT ${payment.amount.toLocaleString()}\nType: ${PAYMENT_CATEGORY_LABELS[payment.category]?.en || payment.category}\nView/Download PDF: ${appUrl}/receipt/${payment.receiptNumber}?digits=${last4}`
+    `Official Payment Receipt (${payment.receiptNumber})\nVenue: ${payment.venue.name}\nBooking Ref: ${payment.booking.referenceCode}\nAmount: BDT ${payment.amount.toLocaleString()}\nType: ${PAYMENT_CATEGORY_LABELS[payment.category]?.en || payment.category}\nView/Download PDF: ${appUrl}/receipt/${payment.receiptNumber}?token=${payment.booking.trackingToken}`
   );
 
   const cat = PAYMENT_CATEGORY_LABELS[payment.category] || {
@@ -92,7 +91,7 @@ export default async function ReceiptPage({
     <div className="min-h-screen bg-slate-100 px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <div className="no-print mb-4 flex items-center justify-between text-xs text-slate-600">
-          <Link href={`/track?ref=${payment.booking.referenceCode}`} className="font-semibold hover:underline">
+          <Link href={`/track?ref=${payment.booking.referenceCode}&token=${payment.booking.trackingToken}`} className="font-semibold hover:underline">
             ← Back to Booking
           </Link>
           {authorizedStaff && (

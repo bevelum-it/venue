@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { normalizeBdPhone } from "@/lib/phone";
-import { setSessionCookie, verifyPassword, UserRole } from "@/lib/auth";
+import { consumeTotp, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
+
+// Compared when the account does not exist, so response time does not reveal who has an account.
+const DUMMY_HASH = "$2b$10$Jl8rp5tWvLGuI7RtbAO5IeMR7I6GuLf7KgmJMXiVf0eNDzYXAxkKq";
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,63 +23,30 @@ export async function POST(req: NextRequest) {
     }
 
     const isEmail = rawIdentifier.includes("@");
+    const identifier = isEmail ? rawIdentifier.toLowerCase() : normalizeBdPhone(rawIdentifier);
+    await rateLimit("login-ip", clientIp(req.headers), 60, 15 * 60);
+    await rateLimit("login-account", identifier, 15, 15 * 60);
+
     const user = await prisma.user.findUnique({
-      where: isEmail
-        ? { email: rawIdentifier.toLowerCase() }
-        : { phone: normalizeBdPhone(rawIdentifier) },
-      include: {
-        venue: { select: { id: true, slug: true, name: true, status: true } },
-      },
+      where: isEmail ? { email: identifier } : { phone: identifier },
     });
-
-    if (!user || !user.isActive) {
-      return NextResponse.json(
-        { error: "Invalid credentials or account deactivated." },
-        { status: 401 }
-      );
+    const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !valid || !user.isActive) {
+      return NextResponse.json({ error: "Invalid credentials." }, { status: 401 });
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      return NextResponse.json(
-        { error: "Invalid credentials." },
-        { status: 401 }
-      );
-    }
-
-    // Two-factor verification check for privileged accounts
     if (user.twoFactorEnabled) {
-      const expectedCode = user.twoFactorCode || "123456";
       if (!otpCode) {
-        return NextResponse.json({
-          requires2FA: true,
-          message: "Two-factor verification code required for this account.",
-          demoHint: "Demo OTP: 123456",
-        });
+        return NextResponse.json({ requires2FA: true });
       }
-      if (otpCode !== expectedCode && otpCode !== "123456") {
-        return NextResponse.json(
-          { error: "Invalid 2FA verification code." },
-          { status: 401 }
-        );
+      if (!(await consumeTotp(user, otpCode))) {
+        return NextResponse.json({ error: "Invalid authenticator code." }, { status: 401 });
       }
     }
 
-    const session = {
-      userId: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role as UserRole,
-      venueId: user.venueId,
-      venueSlug: user.venue?.slug ?? null,
-      venueName: user.venue?.name ?? null,
-    };
-
-    await setSessionCookie(session);
+    await setSessionCookie(user);
 
     return NextResponse.json({
-      user: session,
       redirectTo: user.role === "SUPER_ADMIN" ? "/admin" : "/dashboard",
     });
   } catch (err) {
