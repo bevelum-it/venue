@@ -7,7 +7,9 @@
     "deploymentEnabled": {
       "nisa/hashed-token-and-types": false,
       "step-21-legal-pages": false,
-      "language-mobile": false
+      "language-mobile": false,
+      "ui": false,
+      "fix-features": false
     }
   }
 }
