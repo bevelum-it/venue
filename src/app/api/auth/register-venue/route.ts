@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isValidBdPhone, normalizeBdPhone, slugify } from "@/lib/phone";
 import { hashPassword, MIN_PASSWORD_LENGTH, setSessionCookie } from "@/lib/auth";
+import { readHallNumbers } from "@/lib/hall-fields";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -45,6 +46,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const hallNumbers = readHallNumbers(body);
+    if ("error" in hallNumbers) {
+      return NextResponse.json({ error: hallNumbers.error }, { status: 400 });
+    }
+
     const existingUser = await prisma.user.findFirst({
       where: email ? { OR: [{ phone }, { email }] } : { phone },
     });
@@ -78,8 +84,7 @@ export async function POST(req: NextRequest) {
           whatsapp: phone,
           email,
           description,
-          coverImageUrl:
-            "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80",
+          defaultSecurityDeposit: 0, // the owner sets it in venue settings
           kycTradeLicense,
           kycTinNumber,
           kycNotes: "Registered via self-serve onboarding portal.",
@@ -102,12 +107,7 @@ export async function POST(req: NextRequest) {
           venueId: venue.id,
           name: "Main Convention Hall",
           nameBn: "প্রধান কনভেনশন হল",
-          capacityDining: Number(body.capacityDining) || 400,
-          capacityWaiting: Number(body.capacityWaiting) || 600,
-          capacitySeminar: Number(body.capacitySeminar) || 500,
-          basePriceDay: Number(body.basePriceDay) || 70000,
-          basePriceNight: Number(body.basePriceNight) || 90000,
-          basePriceFullDay: Number(body.basePriceFullDay) || 140000,
+          ...hallNumbers.values,
         },
       });
 

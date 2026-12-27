@@ -29,6 +29,10 @@ model Venue {
   priceVisibility        String   @default("EXACT") // EXACT | STARTING_FROM | QUOTE_ON_REQUEST
   vatPercent             Float    @default(0)
   defaultSecurityDeposit Int      @default(20000)
+  pricesIncludeVat       Boolean  @default(false)
+  refundPolicyJson       String? // RefundPolicy; null until the hall writes its rules
+  instalmentPlanJson     String   @default("[]") // InstalmentRule[]
+  quoteValidDays         Int      @default(7)
   specialDatesJson       String   @default("{}") // maps "YYYY-MM-DD" -> "LOGNO" | "PEAK" | "OFF_SEASON"
   kycTradeLicense        String?
   kycTinNumber           String?
@@ -46,6 +50,7 @@ model Venue {
   payments      PaymentTransaction[]
   notifications NotificationLog[]
   auditLogs     AuditLog[]
+  waitlist      WaitlistEntry[]
 }
 
 model User {
@@ -91,6 +96,14 @@ model Hall {
   acIncludedHours            Int      @default(5)
   acExtraHourRate            Int      @default(2500)
   overtimeHourRate           Int      @default(5000)
+  dayStart                   String   @default("10:00") // Bangladesh time, "HH:MM"
+  dayEnd                     String   @default("16:00")
+  nightStart                 String   @default("18:00")
+  nightEnd                   String   @default("23:30")
+  cleaningGapMinutes         Int      @default(120)
+  holdHours                  Int      @default(48)
+  chargesJson                String   @default("[]") // HallCharge[]
+  plateCostEstimate          Int? // food cost per guest, information only
   isPublic                   Boolean  @default(true)
   isActive                   Boolean  @default(true)
   createdAt                  DateTime @default(now())
@@ -99,6 +112,7 @@ model Hall {
   packages  EventPackage[]
   bookings  Booking[]
   slotLocks HallSlotLock[]
+  waitlist  WaitlistEntry[]
 
   @@index([venueId])
 }
@@ -175,6 +189,12 @@ model Booking {
   totalRentPayable        Int
   securityDepositRequired Int           @default(0)
   notes                   String?
+  priceBreakdownJson      String? // PriceBreakdown shown on quote, tracker and receipt
+  refundPolicyJson        String? // the hall's rules as they were when booked
+  policyAcceptedAt        DateTime?
+  instalmentPlanJson      String        @default("[]") // copy of the hall's plan when booked
+  cancelReason            String? // CUSTOMER | VENUE | DISASTER
+  refundDueAmount         Int? // rent to give back; null when no rules were agreed
   createdAt               DateTime      @default(now())
   updatedAt               DateTime      @updatedAt
 
@@ -202,23 +222,45 @@ model HallSlotLock {
 }
 
 model PaymentTransaction {
-  id             String   @id @default(cuid())
+  id             String              @id @default(cuid())
   venueId        String
-  venue          Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  venue          Venue               @relation(fields: [venueId], references: [id], onDelete: Cascade)
   bookingId      String
-  booking        Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  receiptNumber  String   @unique
-  category       String // RENT_ADVANCE | RENT_PARTIAL | RENT_FINAL | SECURITY_DEPOSIT | DEPOSIT_REFUND
+  booking        Booking             @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  receiptNumber  String              @unique
+  category       String // RENT_ADVANCE | RENT_PARTIAL | RENT_FINAL | RENT_REFUND | SECURITY_DEPOSIT | DEPOSIT_REFUND
   amount         Int
   method         String // CASH | BANK_TRANSFER | PAY_ORDER_CHEQUE | BKASH_DIRECT | NAGAD_DIRECT
   transactionRef String?
-  paidAt         DateTime @default(now())
+  paidAt         DateTime            @default(now())
   recordedByName String?
+  reversesId     String?             @unique // correction entry: cancels this earlier payment
+  reverses       PaymentTransaction? @relation("Correction", fields: [reversesId], references: [id], onDelete: NoAction)
+  reversedBy     PaymentTransaction? @relation("Correction")
   notes          String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime            @default(now())
 
   @@index([venueId])
   @@index([bookingId])
+}
+
+model WaitlistEntry {
+  id             String    @id @default(cuid())
+  venueId        String
+  venue          Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  hallId         String
+  hall           Hall      @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  eventDate      String // "YYYY-MM-DD"
+  timeSlot       String // DAY | NIGHT | FULL_DAY
+  name           String
+  phone          String
+  status         String    @default("WAITING") // WAITING | OFFERED | EXPIRED | BOOKED
+  offerExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([hallId, eventDate, timeSlot, phone])
+  @@index([venueId, eventDate])
+  @@index([status, offerExpiresAt])
 }
 
 model NotificationLog {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
 import { normalizeBdPhone } from "@/lib/phone";
+import { parseInstalmentPlan, parsePolicy } from "@/lib/booking-rules";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -43,6 +44,17 @@ export async function PATCH(req: NextRequest) {
     if (body.vatPercent !== undefined) data.vatPercent = Math.max(0, Math.min(30, Number(body.vatPercent) || 0));
     if (body.defaultSecurityDeposit !== undefined) {
       data.defaultSecurityDeposit = Math.max(0, Math.round(Number(body.defaultSecurityDeposit) || 0));
+    }
+    if (body.pricesIncludeVat !== undefined) data.pricesIncludeVat = body.pricesIncludeVat === true;
+    if (body.quoteValidDays !== undefined) {
+      data.quoteValidDays = Math.max(1, Math.min(60, Math.round(Number(body.quoteValidDays)) || 7));
+    }
+    if (body.refundPolicyJson !== undefined) {
+      const policy = parsePolicy(body.refundPolicyJson);
+      data.refundPolicyJson = policy && JSON.stringify(policy);
+    }
+    if (body.instalmentPlanJson !== undefined) {
+      data.instalmentPlanJson = JSON.stringify(parseInstalmentPlan(body.instalmentPlanJson));
     }
     if (body.specialDatesJson !== undefined) data.specialDatesJson = String(body.specialDatesJson);
     if (body.kycTradeLicense !== undefined) data.kycTradeLicense = String(body.kycTradeLicense).trim();

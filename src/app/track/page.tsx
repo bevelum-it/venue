@@ -11,6 +11,9 @@ import {
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { formatBdt } from "@/lib/phone";
+import { describePolicy, type Instalment, type RefundPolicy } from "@/lib/booking-rules";
+import type { PriceBreakdown } from "@/lib/pricing";
+import { PriceLines } from "@/components/PriceLines";
 import { PAYMENT_CATEGORY_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/ledger";
 
 interface TrackedBooking {
@@ -25,9 +28,18 @@ interface TrackedBooking {
   venue: { name: string; nameBn: string | null; slug: string; phone: string; area: string; city: string };
   hall: { name: string; nameBn: string | null };
   whatsappVenueUrl: string;
+  slotHours: string;
+  holdExpiresAt: string | null;
+  breakdown: PriceBreakdown | null;
+  quoteUrl: string | null;
+  policy: RefundPolicy | null;
+  cancelReason: string | null;
+  refundDueAmount: number | null;
+  instalments: Instalment[];
   ledger: {
     totalRentPayable: number;
     rentPaid: number;
+    rentRefunded: number;
     rentDue: number;
     securityDepositRequired: number;
     depositHeld: number;
@@ -36,6 +48,7 @@ interface TrackedBooking {
   payments: {
     id: string;
     receiptNumber: string;
+    isReversal: boolean;
     category: string;
     amount: number;
     method: string;
@@ -53,6 +66,27 @@ const STATUS_BADGE: Record<string, string> = {
   CANCELLED: "bg-rose-100 text-rose-800 border-rose-200",
   REJECTED: "bg-rose-100 text-rose-800 border-rose-200",
 };
+
+function HoldCountdown({ until }: { until: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const minutes = Math.floor((new Date(until).getTime() - now) / 60_000);
+  const left =
+    minutes < 1
+      ? "less than a minute"
+      : `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h ${minutes % 60}m`;
+  return (
+    <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+      This date is held for you for <strong>{left}</strong> more. Pay the advance before{" "}
+      {new Date(until).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })}{" "}
+      (Bangladesh time) to keep it.
+      <span className="mt-0.5 block font-bn text-xs">এই সময়ের মধ্যে অগ্রিম না দিলে তারিখটি অন্যরা নিতে পারবেন।</span>
+    </div>
+  );
+}
 
 function TrackContent() {
   const searchParams = useSearchParams();
@@ -173,6 +207,15 @@ function TrackContent() {
               </span>
             </div>
 
+            {booking.status === "ON_HOLD" && booking.holdExpiresAt && <HoldCountdown until={booking.holdExpiresAt} />}
+            {booking.status === "CANCELLED" && booking.cancelReason && (
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+                {booking.refundDueAmount === null
+                  ? "Cancelled. No written refund rules were agreed, so please settle the refund with the hall."
+                  : `Rent refund by the agreed rules: ${formatBdt(booking.refundDueAmount)}. Refunded so far: ${formatBdt(booking.ledger.rentRefunded)}.`}
+              </div>
+            )}
+
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
               <div>
                 <div className="text-xs text-slate-500">Event Date</div>
@@ -180,7 +223,8 @@ function TrackContent() {
               </div>
               <div>
                 <div className="text-xs text-slate-500">Slot</div>
-                <div className="font-semibold text-slate-900">{booking.timeSlot}</div>
+                <div className="font-semibold text-slate-900">{booking.timeSlot.replace("_", " ")}</div>
+                <div className="text-xs text-slate-500">{booking.slotHours} (Bangladesh time)</div>
               </div>
               <div>
                 <div className="text-xs text-slate-500">Event Type</div>
@@ -235,6 +279,43 @@ function TrackContent() {
               </div>
             </div>
 
+            <div className="mt-3 grid items-start gap-3 text-sm sm:grid-cols-2">
+              {booking.breakdown && (
+                <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
+                  <h3 className="mb-2 font-bold text-slate-900">Price details</h3>
+                  <PriceLines breakdown={booking.breakdown} lang="en" />
+                  {booking.quoteUrl && (
+                    <Link href={booking.quoteUrl} className="mt-2 inline-block font-bn font-semibold text-brand-700 hover:underline">
+                      বাংলা কোটেশন দেখুন
+                    </Link>
+                  )}
+                </div>
+              )}
+              {booking.instalments.length > 0 && (
+                <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
+                  <h3 className="mb-2 font-bold text-slate-900">Payment plan</h3>
+                  {booking.instalments.map((i, n) => (
+                    <div key={n} className="flex justify-between gap-3 py-0.5">
+                      <span>
+                        {n + 1}. by {i.dueDate}
+                      </span>
+                      <span>{i.remaining === 0 ? `${formatBdt(i.amount)}, paid` : `${formatBdt(i.remaining)} to pay`}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {booking.policy && (
+                <div className="rounded-xl border border-slate-200 p-4 text-slate-800">
+                  <h3 className="mb-2 font-bold text-slate-900">Agreed refund rules</h3>
+                  <ul className="list-disc space-y-0.5 pl-4 text-xs">
+                    {describePolicy(booking.policy, "en").map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
             {/* Receipts */}
             <div className="mt-6 border-t border-slate-100 pt-5">
               <div className="flex items-center justify-between">
@@ -258,13 +339,14 @@ function TrackContent() {
                           {p.receiptNumber}
                         </div>
                         <div className="text-xs text-slate-600">
+                          {p.isReversal && "Correction: "}
                           {PAYMENT_CATEGORY_LABELS[p.category]?.en || p.category} ·{" "}
                           {PAYMENT_METHOD_LABELS[p.method]?.en || p.method}
                           {p.transactionRef ? ` (${p.transactionRef})` : ""}
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="font-bold text-emerald-700">{formatBdt(p.amount)}</span>
+                        <span className="font-bold text-emerald-700">{formatBdt(p.isReversal ? -p.amount : p.amount)}</span>
                         <Link
                           href={p.receiptUrl}
                           className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"

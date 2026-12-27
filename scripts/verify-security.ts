@@ -10,6 +10,7 @@ const run = Date.now().toString();
 const ip = `test-${run}`;
 const phoneA = `018${run.slice(-8)}`;
 const phoneB = `019${run.slice(-8)}`;
+const phoneC = `016${run.slice(-8)}`;
 
 async function call(path: string, body?: unknown, cookie = "", method = body ? "POST" : "GET") {
   const res = await fetch(BASE + path, {
@@ -134,6 +135,33 @@ async function main() {
   assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", phoneB]);
   pass("A stranger's request cannot change an existing customer's contact details");
 
+  // --- owner-entered prices and capacities
+  const numbers = { capacityDining: 210, capacityWaiting: 220, capacitySeminar: 230, basePriceDay: 41000, basePriceNight: 42000, basePriceFullDay: 43000 };
+  const signup = { ownerName: "Test Owner", phone: phoneC, password: "first-pass-1", venueName: `Test Venue ${run}`, area: "Test", address: "Test" };
+  for (const key of Object.keys(numbers)) {
+    for (const value of [undefined, "", 0, -5, "abc"]) {
+      const r = await call("/api/dashboard/halls", { name: "Test Hall", ...numbers, [key]: value }, owner);
+      assert.equal(r.status, 400, `hall ${key}=${value}: ${r.text}`);
+    }
+  }
+  assert.equal((await call("/api/auth/register-venue", signup)).status, 400);
+  assert.equal(await prisma.user.count({ where: { phone: phoneC } }), 0);
+  const registered = await call("/api/auth/register-venue", { ...signup, ...numbers });
+  assert.equal(registered.status, 201, registered.text);
+  const newVenue = await prisma.venue.findUniqueOrThrow({ where: { id: registered.json.venue.id }, include: { halls: true } });
+  const [newHall] = newVenue.halls;
+  assert.deepEqual({ ...newHall, ...numbers }, newHall);
+  assert.deepEqual(
+    [newHall.weekendSurchargePercent, newHall.peakSeasonSurchargePercent, newHall.lognoSurchargePercent, newHall.offSeasonDiscountPercent, newHall.acIncludedHours, newHall.acExtraHourRate, newHall.overtimeHourRate, newHall.sizeSqFt, newVenue.defaultSecurityDeposit, newVenue.coverImageUrl],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, null]
+  );
+  const patch = (change: object) => call("/api/dashboard/halls", { id: newHall.id, ...change }, registered.cookie, "PATCH");
+  assert.equal((await patch({ basePriceDay: "" })).status, 400);
+  const patched = (await patch({ weekendSurchargePercent: 12.5 })).json.hall;
+  assert.deepEqual([patched.weekendSurchargePercent, patched.basePriceDay], [12.5, 41000]);
+  assert.equal((await call("/api/dashboard/packages", { name: "Test Package" }, registered.cookie)).status, 400);
+  pass("No capacity, rent or surcharge is saved unless the owner typed it");
+
   // --- money
   const booking = (await call("/api/dashboard/bookings", { ...good, status: "CONFIRMED" }, owner)).json.booking;
   const pay = (category: string, amount: number) =>
@@ -154,5 +182,8 @@ main()
     await prisma.booking.deleteMany({ where: { customer: { phone: phoneB } } });
     await prisma.customer.deleteMany({ where: { phone: phoneB } });
     await prisma.user.deleteMany({ where: { phone: phoneA } });
+    const testVenue = { venue: { users: { some: { phone: phoneC } } } };
+    await prisma.auditLog.deleteMany({ where: testVenue });
+    await prisma.venue.deleteMany({ where: testVenue.venue });
     await prisma.$disconnect();
   });

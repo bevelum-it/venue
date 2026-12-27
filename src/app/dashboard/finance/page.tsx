@@ -12,9 +12,12 @@ interface BalanceRow {
   eventDate: string;
   hallName: string;
   customerName: string;
+  status: string;
+  refundDueAmount: number | null;
   ledger: {
     totalRentPayable: number;
     rentPaid: number;
+    rentRefunded: number;
     rentDue: number;
     depositHeld: number;
   };
@@ -30,6 +33,8 @@ interface PaymentRow {
   paidAt: string;
   receiptUrl: string;
   whatsappReceiptUrl: string;
+  reversesId: string | null;
+  reversedBy: { receiptNumber: string } | null;
   booking: {
     referenceCode: string;
     customer: { name: string };
@@ -85,6 +90,27 @@ export default function DashboardFinancePage() {
     load();
   }
 
+  async function correctPayment(p: PaymentRow) {
+    const reason = window.prompt(
+      `Cancel ${p.receiptNumber} (${formatBdt(p.amount)}) with a correction entry? Write what was wrong:`
+    );
+    if (!reason?.trim()) return;
+    setMsg("");
+    setErr("");
+    const res = await fetch("/api/dashboard/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reversesId: p.id, notes: reason }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setErr(data.error || "Could not save the correction.");
+      return;
+    }
+    setMsg(`${p.receiptNumber} is cancelled by ${data.payment.receiptNumber}. Record the right amount if needed.`);
+    load();
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -112,7 +138,8 @@ export default function DashboardFinancePage() {
           >
             {balances.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.referenceCode} — {b.customerName} (Due {formatBdt(b.ledger.rentDue)})
+                {b.referenceCode} — {b.customerName} (
+                {b.status === "CANCELLED" ? "Cancelled" : `Due ${formatBdt(b.ledger.rentDue)}`})
               </option>
             ))}
           </select>
@@ -124,6 +151,7 @@ export default function DashboardFinancePage() {
             <option value="RENT_ADVANCE">Rent Advance</option>
             <option value="RENT_PARTIAL">Rent Partial</option>
             <option value="RENT_FINAL">Rent Final</option>
+            <option value="RENT_REFUND">Rent Refund</option>
             <option value="SECURITY_DEPOSIT">Security Deposit</option>
             <option value="DEPOSIT_REFUND">Deposit Refund</option>
           </select>
@@ -186,7 +214,13 @@ export default function DashboardFinancePage() {
                 </td>
                 <td className="px-4 py-3 font-medium">{formatBdt(b.ledger.totalRentPayable)}</td>
                 <td className="px-4 py-3 text-emerald-700 font-semibold">{formatBdt(b.ledger.rentPaid)}</td>
-                <td className="px-4 py-3 text-rose-700 font-bold">{formatBdt(b.ledger.rentDue)}</td>
+                <td className="px-4 py-3 text-rose-700 font-bold">
+                  {b.status !== "CANCELLED"
+                    ? formatBdt(b.ledger.rentDue)
+                    : b.refundDueAmount === null
+                      ? "Cancelled, no written refund rules"
+                      : `Refund left: ${formatBdt(Math.max(0, b.refundDueAmount - b.ledger.rentRefunded))}`}
+                </td>
                 <td className="px-4 py-3 font-semibold text-slate-800">{formatBdt(b.ledger.depositHeld)}</td>
               </tr>
             ))}
@@ -218,15 +252,28 @@ export default function DashboardFinancePage() {
                   <div className="font-mono text-slate-400">{p.booking.referenceCode}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
+                  {p.reversesId && <div className="font-semibold text-rose-700">Correction</div>}
+                  {p.reversedBy && (
+                    <div className="font-semibold text-rose-700">Cancelled by {p.reversedBy.receiptNumber}</div>
+                  )}
                   <div className="font-medium">{PAYMENT_CATEGORY_LABELS[p.category]?.en || p.category}</div>
                   <div className="text-slate-500">
                     {PAYMENT_METHOD_LABELS[p.method]?.en || p.method}
                     {p.transactionRef ? ` (${p.transactionRef})` : ""}
                   </div>
                 </td>
-                <td className="px-4 py-3 font-bold text-brand-800">{formatBdt(p.amount)}</td>
+                <td className="px-4 py-3 font-bold text-brand-800">{formatBdt(p.reversesId ? -p.amount : p.amount)}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex gap-2">
+                    {!p.reversesId && !p.reversedBy && (
+                      <button
+                        type="button"
+                        onClick={() => correctPayment(p)}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        Correct
+                      </button>
+                    )}
                     <Link
                       href={p.receiptUrl}
                       className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-800"

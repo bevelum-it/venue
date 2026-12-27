@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { computeBookingLedger } from "@/lib/ledger";
+import { instalmentSchedule, parseInstalmentPlan, parsePolicy, slotHours } from "@/lib/booking-rules";
+import { dateInDhaka, readBreakdown } from "@/lib/pricing";
 import { buildWhatsAppUrl, normalizeBdPhone } from "@/lib/phone";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -29,9 +31,11 @@ export async function GET(req: NextRequest) {
       where: { referenceCode: ref },
       include: {
         venue: {
-          select: { name: true, nameBn: true, slug: true, phone: true, whatsapp: true, address: true, area: true, city: true },
+          select: { name: true, nameBn: true, slug: true, phone: true, whatsapp: true, address: true, area: true, city: true, priceVisibility: true },
         },
-        hall: { select: { name: true, nameBn: true } },
+        hall: {
+          select: { name: true, nameBn: true, dayStart: true, dayEnd: true, nightStart: true, nightEnd: true, cleaningGapMinutes: true },
+        },
         customer: { select: { name: true, phone: true } },
         payments: { orderBy: { paidAt: "desc" } },
       },
@@ -51,8 +55,26 @@ export async function GET(req: NextRequest) {
       booking.payments
     );
 
+    // Halls that quote by hand decide first when the customer sees the price lines.
+    const pricesShown = booking.venue.priceVisibility !== "QUOTE_ON_REQUEST" || booking.status !== "PENDING";
+
     return NextResponse.json({
       booking: {
+        slotHours: slotHours(booking.hall, booking.timeSlot),
+        breakdown: pricesShown ? readBreakdown(booking) : null,
+        quoteUrl: pricesShown ? `/quote/${booking.referenceCode}?token=${booking.trackingToken}` : null,
+        policy: parsePolicy(booking.refundPolicyJson),
+        cancelReason: booking.cancelReason,
+        refundDueAmount: booking.refundDueAmount,
+        instalments: ["ON_HOLD", "CONFIRMED"].includes(booking.status)
+          ? instalmentSchedule(
+              parseInstalmentPlan(booking.instalmentPlanJson),
+              booking.totalRentPayable,
+              booking.eventDate,
+              dateInDhaka(booking.createdAt),
+              ledger.rentPaid
+            )
+          : [],
         referenceCode: booking.referenceCode,
         status: booking.status,
         eventDate: booking.eventDate,
@@ -71,6 +93,7 @@ export async function GET(req: NextRequest) {
         ledger,
         payments: booking.payments.map((p) => ({
           id: p.id,
+          isReversal: Boolean(p.reversesId),
           receiptNumber: p.receiptNumber,
           category: p.category,
           amount: p.amount,

@@ -1,4 +1,5 @@
 import { safeJsonParse } from "./phone";
+import { parseCharges } from "./booking-rules";
 
 export type TimeSlotType = "DAY" | "NIGHT" | "FULL_DAY" | "CUSTOM";
 export const isTimeSlot = (value: string): value is TimeSlotType =>
@@ -16,10 +17,12 @@ export interface PricingHall {
   acIncludedHours: number;
   acExtraHourRate: number;
   overtimeHourRate: number;
+  chargesJson: string;
 }
 
 export interface PricingVenue {
   vatPercent: number;
+  pricesIncludeVat: boolean;
   defaultSecurityDeposit: number;
   specialDatesJson: string;
 }
@@ -39,6 +42,22 @@ export interface PricingAddons {
   extraAcHours?: number;
   overtimeHours?: number;
   discountAmount?: number;
+  optionalChargeIds?: string[];
+}
+
+export interface PriceLine {
+  label: string;
+  labelBn: string;
+  amount: number;
+}
+
+/** Saved with the booking, so the quote, booking and receipt always show the same lines. */
+export interface PriceBreakdown {
+  lines: PriceLine[];
+  vatPercent: number;
+  vatAmount: number;
+  vatIncluded: boolean;
+  total: number;
 }
 
 export interface DateTierInfo {
@@ -69,11 +88,16 @@ export interface PriceEstimateBreakdown {
   totalRentPayable: number;
   securityDepositRequired: number;
   estimatedGrandTotalWithDeposit: number;
+  breakdown: PriceBreakdown;
 }
 
 /** Today's date in Bangladesh as YYYY-MM-DD, whatever timezone the server runs in. */
 export function todayInDhaka(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  return dateInDhaka(new Date());
+}
+
+export function dateInDhaka(at: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(at);
 }
 
 /** True only for real calendar dates written as YYYY-MM-DD (rejects 2027-02-31). */
@@ -204,12 +228,17 @@ export function calculateBookingEstimate(params: {
     Math.round((addons?.overtimeHours ?? 0) * hall.overtimeHourRate)
   );
 
+  const charges = parseCharges(hall.chargesJson).filter(
+    (c) => !c.optional || addons?.optionalChargeIds?.includes(c.id)
+  );
+
   const addonsTotal =
     outsideCateringCharge +
     lightingCharge +
     decorationCharge +
     extraAcCharge +
-    overtimeCharge;
+    overtimeCharge +
+    charges.reduce((sum, c) => sum + c.amount, 0);
 
   const subtotalBeforeDiscount = adjustedBaseRent + addonsTotal;
   const discountAmount = Math.min(
@@ -218,11 +247,34 @@ export function calculateBookingEstimate(params: {
   );
   const taxableAmount = Math.max(0, subtotalBeforeDiscount - discountAmount);
   const vatPercent = Math.max(0, venue.vatPercent || 0);
-  const vatAmount = Math.round((taxableAmount * vatPercent) / 100);
-  const totalRentPayable = taxableAmount + vatAmount;
+  const vatAmount = venue.pricesIncludeVat
+    ? Math.round((taxableAmount * vatPercent) / (100 + vatPercent))
+    : Math.round((taxableAmount * vatPercent) / 100);
+  const totalRentPayable = venue.pricesIncludeVat ? taxableAmount : taxableAmount + vatAmount;
   const securityDepositRequired = Math.max(0, venue.defaultSecurityDeposit || 0);
 
+  const lines: PriceLine[] = [
+    packageItem
+      ? { label: `Package: ${packageItem.name}`, labelBn: `প্যাকেজ: ${packageItem.name}`, amount: baseSlotRent }
+      : { label: "Hall rent", labelBn: "হল ভাড়া", amount: baseSlotRent },
+    { label: tierInfo.label, labelBn: tierInfo.labelBn, amount: adjustedBaseRent - baseSlotRent },
+    { label: "Outside catering fee", labelBn: "বাইরের ক্যাটারিং ফি", amount: outsideCateringCharge },
+    { label: "Lighting", labelBn: "আলোকসজ্জা", amount: lightingCharge },
+    { label: "Stage decoration", labelBn: "স্টেজ সাজসজ্জা", amount: decorationCharge },
+    { label: "Extra AC hours", labelBn: "অতিরিক্ত এসি ঘণ্টা", amount: extraAcCharge },
+    { label: "Extra hours", labelBn: "অতিরিক্ত সময়", amount: overtimeCharge },
+    ...charges.map((c) => ({ label: c.label, labelBn: c.label, amount: c.amount })),
+    { label: "Discount", labelBn: "ছাড়", amount: -discountAmount },
+  ].filter((line, i) => i === 0 || line.amount !== 0);
+
   return {
+    breakdown: {
+      lines,
+      vatPercent,
+      vatAmount,
+      vatIncluded: venue.pricesIncludeVat,
+      total: totalRentPayable,
+    },
     baseSlotRent,
     tierInfo,
     tierAdjustment,
@@ -242,4 +294,47 @@ export function calculateBookingEstimate(params: {
     securityDepositRequired,
     estimatedGrandTotalWithDeposit: totalRentPayable + securityDepositRequired,
   };
+}
+
+const linesTotal = (b: PriceBreakdown) =>
+  b.lines.reduce((sum, line) => sum + line.amount, 0) + (b.vatIncluded ? 0 : b.vatAmount);
+
+/** Changes the breakdown to a new total by adding one line that explains the difference. */
+export function adjustBreakdown(
+  b: PriceBreakdown,
+  total: number,
+  vatAmount: number,
+  label: string,
+  labelBn: string
+): PriceBreakdown {
+  const next = { ...b, vatAmount, total };
+  const amount = total - linesTotal(next);
+  return amount === 0 ? next : { ...next, lines: [...b.lines, { label, labelBn, amount }] };
+}
+
+/** A negotiated total. It includes VAT. */
+export function withAgreedTotal(b: PriceBreakdown, total: number): PriceBreakdown {
+  if (total === b.total) return b;
+  const vat = Math.round((total * b.vatPercent) / (100 + b.vatPercent));
+  return adjustBreakdown(b, total, vat, "Agreed price adjustment", "আলোচনা সাপেক্ষে সমন্বয়");
+}
+
+/** Bookings made before breakdowns were saved get a single line that still adds up. */
+export function readBreakdown(booking: {
+  priceBreakdownJson: string | null;
+  totalRentPayable: number;
+  vatAmount: number;
+}): PriceBreakdown {
+  const saved = safeJsonParse<PriceBreakdown | null>(booking.priceBreakdownJson, null);
+  return (
+    saved ?? {
+      lines: [
+        { label: "Hall rent and services", labelBn: "হল ভাড়া ও সেবা", amount: booking.totalRentPayable - booking.vatAmount },
+      ],
+      vatPercent: 0,
+      vatAmount: booking.vatAmount,
+      vatIncluded: false,
+      total: booking.totalRentPayable,
+    }
+  );
 }

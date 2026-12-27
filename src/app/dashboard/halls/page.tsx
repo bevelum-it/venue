@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ImagePlus, Plus, Save, Trash2, X } from "lucide-react";
+import { ImagePlus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { HallBookingSettings, HallSettings, VenueRules, VenueRuleSettings } from "@/components/BookingSettings";
+import { HALL_OPTIONAL_FIELDS, HALL_REQUIRED_FIELDS, HallNumbers } from "@/lib/hall-fields";
 import { formatBdt, safeJsonParse } from "@/lib/phone";
 
-interface VenueProfile {
+interface VenueProfile extends VenueRuleSettings {
   name: string;
   nameBn: string | null;
   area: string;
@@ -21,16 +23,8 @@ interface VenueProfile {
   specialDatesJson: string;
 }
 
-interface HallItem {
-  id: string;
-  name: string;
+interface HallItem extends HallNumbers, HallSettings {
   nameBn: string | null;
-  capacityDining: number;
-  capacityWaiting: number;
-  capacitySeminar: number;
-  basePriceDay: number;
-  basePriceNight: number;
-  basePriceFullDay: number;
   facilitiesJson: string;
   imagesJson: string;
   isPublic: boolean;
@@ -44,6 +38,15 @@ interface PackageItem {
   price: number;
   hall?: { name: string } | null;
 }
+
+const EMPTY_HALL: Record<string, string> = { name: "", imageUrl: "" };
+const EMPTY_PACKAGE = {
+  name: "",
+  eventType: "WEDDING",
+  slotType: "NIGHT",
+  price: "",
+  inclusions: "",
+};
 
 async function uploadImageFile(file: File): Promise<string> {
   const fd = new FormData();
@@ -68,25 +71,9 @@ export default function DashboardHallsPage() {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [newLognoDate, setNewLognoDate] = useState("");
 
-  const [newHall, setNewHall] = useState({
-    name: "",
-    capacityDining: "350",
-    capacityWaiting: "500",
-    capacitySeminar: "400",
-    basePriceDay: "75000",
-    basePriceNight: "95000",
-    basePriceFullDay: "150000",
-    facilities: "",
-    imageUrl: "",
-  });
-
-  const [newPkg, setNewPkg] = useState({
-    name: "",
-    eventType: "WEDDING",
-    slotType: "NIGHT",
-    price: "145000",
-    inclusions: "6 hours AC, Floral Stage, Generator Backup",
-  });
+  const [hallForm, setHallForm] = useState(EMPTY_HALL);
+  const [editingHallId, setEditingHallId] = useState<string | null>(null);
+  const [newPkg, setNewPkg] = useState(EMPTY_PACKAGE);
 
   async function loadAll() {
     const [vRes, hRes, pRes] = await Promise.all([
@@ -110,10 +97,12 @@ export default function DashboardHallsPage() {
     e.preventDefault();
     if (!venue) return;
     setErr("");
+    // The rules have their own form; sending the copy loaded here could undo what was saved there.
+    const { refundPolicyJson, instalmentPlanJson, pricesIncludeVat, quoteValidDays, ...profile } = venue;
     const res = await fetch("/api/dashboard/venue", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(venue),
+      body: JSON.stringify(profile),
     });
     if (!res.ok) {
       const data = await res.json();
@@ -224,7 +213,7 @@ export default function DashboardHallsPage() {
     setUploadingKey("new-hall");
     try {
       const url = await uploadImageFile(file);
-      setNewHall((prev) => ({ ...prev, imageUrl: url }));
+      setHallForm((prev) => ({ ...prev, imageUrl: url }));
       setMsg("Photo uploaded for the new hall. Click Add Hall to save.");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Upload failed.");
@@ -248,32 +237,56 @@ export default function DashboardHallsPage() {
     setMsg(`Marked ${newLognoDate} as a Logno surcharge date.`);
   }
 
-  async function addHall(e: React.FormEvent) {
+  function editHall(hall: HallItem) {
+    const numbers = [...HALL_REQUIRED_FIELDS, ...HALL_OPTIONAL_FIELDS].map(({ key }) => [
+      key,
+      String(hall[key]),
+    ]);
+    setHallForm({ ...EMPTY_HALL, name: hall.name, ...Object.fromEntries(numbers) });
+    setEditingHallId(hall.id);
+  }
+
+  function resetHallForm() {
+    setHallForm(EMPTY_HALL);
+    setEditingHallId(null);
+  }
+
+  async function saveHall(e: React.FormEvent) {
     e.preventDefault();
+    setErr("");
+    setMsg("");
     const res = await fetch("/api/dashboard/halls", {
-      method: "POST",
+      method: editingHallId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newHall),
+      body: JSON.stringify(editingHallId ? { ...hallForm, id: editingHallId } : hallForm),
     });
-    if (res.ok) {
-      setNewHall({ ...newHall, name: "", imageUrl: "" });
-      setMsg("New hall added.");
-      loadAll();
+    if (!res.ok) {
+      const data = await res.json();
+      setErr(data.error || "Could not save the hall.");
+      return;
     }
+    setMsg(editingHallId ? "Hall updated." : "New hall added.");
+    resetHallForm();
+    loadAll();
   }
 
   async function addPackage(e: React.FormEvent) {
     e.preventDefault();
+    setErr("");
+    setMsg("");
     const res = await fetch("/api/dashboard/packages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(newPkg),
     });
-    if (res.ok) {
-      setNewPkg({ ...newPkg, name: "" });
-      setMsg("Event package created.");
-      loadAll();
+    if (!res.ok) {
+      const data = await res.json();
+      setErr(data.error || "Could not add the package.");
+      return;
     }
+    setNewPkg(EMPTY_PACKAGE);
+    setMsg("Event package created.");
+    loadAll();
   }
 
   async function deletePackage(id: string) {
@@ -500,6 +513,8 @@ export default function DashboardHallsPage() {
         </button>
       </form>
 
+      <VenueRules venue={venue} />
+
       {/* Halls List + Photo Uploads + Add */}
       <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900">Convention Halls ({halls.length})</h2>
@@ -555,68 +570,106 @@ export default function DashboardHallsPage() {
                   <span>Day: {formatBdt(h.basePriceDay)}</span>
                   <span>Night: {formatBdt(h.basePriceNight)}</span>
                   <span>Full: {formatBdt(h.basePriceFullDay)}</span>
+                  <button
+                    type="button"
+                    onClick={() => editHall(h)}
+                    aria-label={`Edit ${h.name}`}
+                    className="ml-auto inline-flex items-center gap-1 text-slate-600 hover:text-brand-700"
+                  >
+                    <Pencil className="h-3 w-3" /> Edit
+                  </button>
                 </div>
+                <HallBookingSettings hall={h} />
               </div>
             );
           })}
         </div>
 
-        <form onSubmit={addHall} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
-          <input
-            required
-            placeholder="New hall name"
-            value={newHall.name}
-            onChange={(e) => setNewHall({ ...newHall, name: e.target.value })}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2"
-          />
-          <input
-            type="number"
-            placeholder="Dining cap"
-            value={newHall.capacityDining}
-            onChange={(e) => setNewHall({ ...newHall, capacityDining: e.target.value })}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-          />
-          <input
-            type="number"
-            placeholder="Night rent (BDT)"
-            value={newHall.basePriceNight}
-            onChange={(e) => setNewHall({ ...newHall, basePriceNight: e.target.value })}
-            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-          />
-          <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-              <ImagePlus className="h-3.5 w-3.5 text-brand-700" />
-              {uploadingKey === "new-hall"
-                ? "Uploading..."
-                : newHall.imageUrl
-                  ? "Photo Attached (Change)"
-                  : "Attach Hall Photo (Optional)"}
+        <form onSubmit={saveHall} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
+          <label className="text-xs font-medium text-slate-700 sm:col-span-4">
+            {editingHallId ? "Hall name" : "New hall name"}
+            <input
+              required
+              value={hallForm.name}
+              onChange={(e) => setHallForm({ ...hallForm, name: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            />
+          </label>
+          {HALL_REQUIRED_FIELDS.map(({ key, label }) => (
+            <label key={key} className="text-xs font-medium text-slate-700">
+              {label}
               <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-                className="hidden"
-                disabled={uploadingKey === "new-hall"}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleNewHallPhotoUpload(file);
-                  e.target.value = "";
-                }}
+                required
+                type="number"
+                min={1}
+                value={hallForm[key] ?? ""}
+                onChange={(e) => setHallForm({ ...hallForm, [key]: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
             </label>
-            {newHall.imageUrl && (
-              <img
-                src={newHall.imageUrl}
-                alt="New hall preview"
-                className="h-10 w-16 rounded-lg border border-slate-200 object-cover"
+          ))}
+          <p className="text-xs text-slate-500 sm:col-span-4">
+            Optional. Anything left blank is saved as 0 and not charged.
+          </p>
+          {HALL_OPTIONAL_FIELDS.map(({ key, label }) => (
+            <label key={key} className="text-xs font-medium text-slate-700">
+              {label}
+              <input
+                type="number"
+                min={0}
+                step={key.endsWith("Percent") ? "any" : 1}
+                value={hallForm[key] ?? ""}
+                onChange={(e) => setHallForm({ ...hallForm, [key]: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
               />
-            )}
-          </div>
+            </label>
+          ))}
+          {!editingHallId && (
+            <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <ImagePlus className="h-3.5 w-3.5 text-brand-700" />
+                {uploadingKey === "new-hall"
+                  ? "Uploading..."
+                  : hallForm.imageUrl
+                    ? "Photo Attached (Change)"
+                    : "Attach Hall Photo (Optional)"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                  className="hidden"
+                  disabled={uploadingKey === "new-hall"}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleNewHallPhotoUpload(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {hallForm.imageUrl && (
+                <img
+                  src={hallForm.imageUrl}
+                  alt="New hall preview"
+                  className="h-10 w-16 rounded-lg border border-slate-200 object-cover"
+                />
+              )}
+            </div>
+          )}
           <button
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:col-span-4"
           >
-            <Plus className="h-4 w-4" /> Add Hall
+            {editingHallId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {editingHallId ? "Save Hall" : "Add Hall"}
           </button>
+          {editingHallId && (
+            <button
+              type="button"
+              onClick={resetHallForm}
+              className="text-sm font-semibold text-slate-600 hover:text-slate-900 sm:col-span-4"
+            >
+              Cancel editing
+            </button>
+          )}
         </form>
       </div>
 
@@ -664,11 +717,19 @@ export default function DashboardHallsPage() {
             <option value="CORPORATE">Corporate</option>
           </select>
           <input
+            required
             type="number"
+            min={1}
             placeholder="Price (BDT)"
             value={newPkg.price}
             onChange={(e) => setNewPkg({ ...newPkg, price: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="What is included, separated by commas (optional)"
+            value={newPkg.inclusions}
+            onChange={(e) => setNewPkg({ ...newPkg, inclusions: e.target.value })}
+            className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-4"
           />
           <button
             type="submit"

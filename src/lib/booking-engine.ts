@@ -1,7 +1,19 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { buildWhatsAppUrl } from "./phone";
-import { TimeSlotType, getDateTierInfo } from "./pricing";
+import { buildWhatsAppUrl, safeJsonParse } from "./phone";
+import {
+  adjustBreakdown,
+  calculateBookingEstimate,
+  getDateTierInfo,
+  PricingAddons,
+  readBreakdown,
+  TimeSlotType,
+  todayInDhaka,
+} from "./pricing";
+import { CancelReason, daysBetween, parsePolicy, refundPercent } from "./booking-rules";
+import { computeBookingLedger, generateReceiptNumber } from "./ledger";
+import { getSlotUnitsForTimeSlot } from "./slots";
+import { expireWaitlistOffers, offerFreedSlots } from "./waitlist";
 import crypto from "crypto";
 
 export class BookingConflictError extends Error {
@@ -12,10 +24,14 @@ export class BookingConflictError extends Error {
   }
 }
 
-export function getSlotUnitsForTimeSlot(timeSlot: TimeSlotType | string): ("DAY" | "NIGHT")[] {
-  if (timeSlot === "DAY") return ["DAY"];
-  if (timeSlot === "NIGHT") return ["NIGHT"];
-  return ["DAY", "NIGHT"]; // FULL_DAY and CUSTOM lock both units
+/** Staff must see the new price before a date change is saved. */
+export class PriceChangeError extends Error {
+  constructor(
+    readonly oldTotal: number,
+    readonly newTotal: number
+  ) {
+    super("The price changes with this date. Check the new price and confirm.");
+  }
 }
 
 export function generateReferenceCode(): string {
@@ -37,7 +53,8 @@ export function generateTrackingToken(): string {
 
 export async function expireStaleHolds(): Promise<number> {
   const stale = await prisma.booking.findMany({
-    where: { status: "ON_HOLD", holdExpiresAt: { lte: new Date() } },
+    // A hold with money on it never expires by itself: staff must decide.
+    where: { status: "ON_HOLD", holdExpiresAt: { lte: new Date() }, payments: { none: {} } },
     include: {
       hall: { select: { name: true } },
       customer: { select: { name: true, phone: true } },
@@ -49,7 +66,7 @@ export async function expireStaleHolds(): Promise<number> {
     expired += await prisma.$transaction(async (tx) => {
       // Re-check inside the update: staff may have confirmed or extended the hold meanwhile.
       const { count } = await tx.booking.updateMany({
-        where: { id: booking.id, status: "ON_HOLD", holdExpiresAt: { lte: new Date() } },
+        where: { id: booking.id, status: "ON_HOLD", holdExpiresAt: { lte: new Date() }, payments: { none: {} } },
         data: {
           status: "CANCELLED",
           notes: booking.notes
@@ -60,6 +77,7 @@ export async function expireStaleHolds(): Promise<number> {
       if (count === 0) return 0;
 
       await tx.hallSlotLock.deleteMany({ where: { bookingId: booking.id } });
+      await offerFreedSlots(tx, booking.hallId, booking.eventDate);
       await tx.notificationLog.create({
         data: {
           venueId: booking.venueId,
@@ -78,7 +96,19 @@ export async function expireStaleHolds(): Promise<number> {
     });
   }
 
+  await expireWaitlistOffers(prisma);
   return expired;
+}
+
+/** Whoever gets the slot leaves the waitlist. */
+async function closeWaitlistEntry(
+  tx: Prisma.TransactionClient,
+  where: { hallId: string; eventDate: string; phone: string }
+) {
+  await tx.waitlistEntry.updateMany({
+    where: { ...where, status: { in: ["WAITING", "OFFERED"] } },
+    data: { status: "BOOKED" },
+  });
 }
 
 export interface DayAvailability {
@@ -187,6 +217,12 @@ export interface CreateBookingWithLockInput {
   totalRentPayable: number;
   securityDepositRequired?: number;
   notes?: string | null;
+  priceBreakdownJson?: string | null;
+  refundPolicyJson?: string | null;
+  policyAcceptedAt?: Date | null;
+  instalmentPlanJson?: string;
+  /** Money taken while booking. Saved together with the booking, or not at all. */
+  advance?: { amount: number; method: string; recordedByName: string } | null;
 }
 
 /** The unique index on HallSlotLock decides who gets a slot; the loser's error becomes a 409. */
@@ -252,6 +288,20 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           totalRentPayable: input.totalRentPayable,
           securityDepositRequired: input.securityDepositRequired ?? 0,
           notes: input.notes ?? null,
+          priceBreakdownJson: input.priceBreakdownJson ?? null,
+          refundPolicyJson: input.refundPolicyJson ?? null,
+          policyAcceptedAt: input.policyAcceptedAt ?? null,
+          instalmentPlanJson: input.instalmentPlanJson ?? "[]",
+          payments: input.advance
+            ? {
+                create: {
+                  venueId: input.venueId,
+                  receiptNumber: generateReceiptNumber(),
+                  category: "RENT_ADVANCE",
+                  ...input.advance,
+                },
+              }
+            : undefined,
         },
         include: {
           hall: true,
@@ -271,6 +321,11 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
             },
           });
         }
+        await closeWaitlistEntry(tx, {
+          hallId: input.hallId,
+          eventDate: input.eventDate,
+          phone: booking.customer.phone,
+        });
       }
 
       return booking;
@@ -289,6 +344,11 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
   timeSlot?: TimeSlotType;
   hallId?: string;
   notes?: string;
+  cancelReason?: CancelReason;
+  /** Date change caused by a disaster: free when the agreed rules say so. */
+  disaster?: boolean;
+  /** The new total staff saw and confirmed. */
+  acceptedTotal?: number;
 }) {
   await expireStaleHolds();
   try {
@@ -297,7 +357,7 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
       await tx.$queryRaw`SELECT 1 FROM "Booking" WHERE "id" = ${params.bookingId} FOR UPDATE`;
       const existing = await tx.booking.findFirst({
         where: { id: params.bookingId, venueId: params.venueId },
-        include: { hall: true, customer: true, venue: true },
+        include: { hall: true, customer: true, venue: true, package: true, payments: true },
       });
 
       if (!existing) {
@@ -316,6 +376,67 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
       });
       if (!targetHall) {
         throw new Error("HALL_NOT_FOUND");
+      }
+
+      const policy = parsePolicy(existing.refundPolicyJson);
+      const moved =
+        nextDate !== existing.eventDate || nextSlot !== existing.timeSlot || nextHallId !== existing.hallId;
+      let pricing = {};
+      if (moved && !existing.isBlockedDate && !(params.disaster && policy?.freeDisasterReschedule)) {
+        // Move by the difference between the two list prices, so a negotiated discount is kept.
+        const addons = safeJsonParse<PricingAddons>(existing.addonsJson, {});
+        const price = (hall: typeof targetHall, eventDate: string, timeSlot: TimeSlotType) =>
+          calculateBookingEstimate({
+            hall,
+            venue: existing.venue,
+            eventDate,
+            timeSlot,
+            packageItem:
+              existing.package?.slotType === timeSlot &&
+              (!existing.package.hallId || existing.package.hallId === hall.id)
+                ? existing.package
+                : null,
+            addons,
+          });
+        const before = price(existing.hall, existing.eventDate, existing.timeSlot as TimeSlotType);
+        const after = price(targetHall, nextDate, nextSlot);
+        const oldTotal = existing.totalRentPayable;
+        const newTotal = Math.max(0, oldTotal + after.totalRentPayable - before.totalRentPayable);
+        if (newTotal !== oldTotal) {
+          if (params.acceptedTotal !== newTotal) throw new PriceChangeError(oldTotal, newTotal);
+          const vatAmount = Math.max(0, existing.vatAmount + after.vatAmount - before.vatAmount);
+          pricing = {
+            totalRentPayable: newTotal,
+            vatAmount,
+            rentAmount: Math.max(0, existing.rentAmount + after.adjustedBaseRent - before.adjustedBaseRent),
+            priceBreakdownJson: JSON.stringify(
+              adjustBreakdown(
+                readBreakdown(existing),
+                newTotal,
+                vatAmount,
+                `Date changed to ${nextDate} (${nextSlot})`,
+                `তারিখ পরিবর্তন: ${nextDate} (${nextSlot === "DAY" ? "দিন" : nextSlot === "NIGHT" ? "রাত" : "সারাদিন"})`
+              )
+            ),
+          };
+        }
+      }
+
+      let cancellation = {};
+      if (nextStatus !== "CANCELLED") {
+        cancellation = { cancelReason: null, refundDueAmount: null };
+      } else if (existing.status !== "CANCELLED") {
+        const reason = params.cancelReason ?? "CUSTOMER";
+        const { rentPaid } = computeBookingLedger(
+          existing.totalRentPayable,
+          existing.securityDepositRequired,
+          existing.payments
+        );
+        const percent = policy && refundPercent(policy, reason, daysBetween(todayInDhaka(), existing.eventDate));
+        cancellation = {
+          cancelReason: reason,
+          refundDueAmount: percent === null ? null : Math.round((Math.max(0, rentPaid) * percent) / 100),
+        };
       }
 
       const nextUnits = getSlotUnitsForTimeSlot(nextSlot);
@@ -351,12 +472,22 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
             },
           });
         }
+        await closeWaitlistEntry(tx, {
+          hallId: nextHallId,
+          eventDate: nextDate,
+          phone: existing.customer.phone,
+        });
+      }
+      if (["ON_HOLD", "CONFIRMED"].includes(existing.status) && (moved || !shouldHoldLock)) {
+        await offerFreedSlots(tx, existing.hallId, existing.eventDate);
       }
 
       const holdExpiresAt =
-        nextStatus === "ON_HOLD"
-          ? new Date(Date.now() + (params.holdHours || 24) * 60 * 60 * 1000)
-          : null;
+        nextStatus !== "ON_HOLD"
+          ? null
+          : existing.status === "ON_HOLD" && !params.holdHours
+            ? existing.holdExpiresAt // moving the date does not restart the clock
+            : new Date(Date.now() + (params.holdHours || targetHall.holdHours) * 60 * 60 * 1000);
 
       const updated = await tx.booking.update({
         where: { id: existing.id },
@@ -366,6 +497,8 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
           eventDate: nextDate,
           timeSlot: nextSlot,
           holdExpiresAt,
+          ...pricing,
+          ...cancellation,
           notes: params.notes !== undefined ? params.notes : existing.notes,
         },
         include: { hall: true, customer: true, venue: true },

@@ -8,6 +8,8 @@ import {
   PAYMENT_METHOD_LABELS,
 } from "@/lib/ledger";
 import { buildWhatsAppUrl, formatBdt, getAppUrl } from "@/lib/phone";
+import { PriceLines } from "@/components/PriceLines";
+import { readBreakdown } from "@/lib/pricing";
 import { ReceiptPrintActions } from "@/components/ReceiptPrintActions";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +33,7 @@ export default async function ReceiptPage({
         include: {
           hall: true,
           customer: true,
-          payments: { select: { category: true, amount: true } },
+          payments: { select: { category: true, amount: true, reversesId: true } },
         },
       },
     },
@@ -166,6 +168,9 @@ export default async function ReceiptPage({
               <tbody>
                 <tr className="border-t border-slate-200">
                   <td className="px-4 py-4">
+                    {payment.reversesId && (
+                      <div className="font-semibold text-rose-700">Correction / সংশোধন</div>
+                    )}
                     <div className="font-semibold text-slate-900">{cat.en}</div>
                     <div className="font-bn text-xs text-slate-600">{cat.bn}</div>
                     {payment.notes && (
@@ -182,11 +187,16 @@ export default async function ReceiptPage({
                     )}
                   </td>
                   <td className="px-4 py-4 text-right text-lg font-bold text-brand-800">
-                    {formatBdt(payment.amount)}
+                    {formatBdt(payment.reversesId ? -payment.amount : payment.amount)}
                   </td>
                 </tr>
               </tbody>
             </table>
+          </div>
+
+          <div className="mt-6 rounded-xl border border-slate-200 p-4 text-xs text-slate-800">
+            <div className="mb-1.5 font-bold text-slate-900">Price details / দামের বিবরণ</div>
+            <PriceLines breakdown={readBreakdown(payment.booking)} lang="both" />
           </div>
 
           {/* Reconciliation Summary (Rent vs Deposit kept strictly separate) */}

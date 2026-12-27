@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { formatBdt } from "@/lib/phone";
+import { PAYMENT_METHOD_LABELS } from "@/lib/ledger";
 
 interface HallOption {
   id: string;
@@ -39,6 +40,21 @@ interface BookingItem {
   customer: { name: string; phone: string };
   ledger: { rentPaid: number; rentDue: number; depositHeld: number };
   whatsappUrl: string;
+  quoteUrl: string;
+  conflict: boolean;
+  refundDueAmount: number | null;
+}
+
+interface WaitlistItem {
+  id: string;
+  eventDate: string;
+  timeSlot: string;
+  name: string;
+  phone: string;
+  status: string;
+  offerExpiresAt: string | null;
+  whatsappUrl: string | null;
+  hall: { name: string };
 }
 
 type ViewMode = "MONTH" | "WEEK" | "DAY" | "LIST";
@@ -126,7 +142,15 @@ export default function DashboardBookingsPage() {
   const [selectedDay, setSelectedDay] = useState(todayIso);
   const [selectedBooking, setSelectedBooking] = useState<BookingItem | null>(null);
 
-  const [showModal, setShowModal] = useState<"NONE" | "BOOKING" | "BLOCK">("NONE");
+  const [showModal, setShowModal] = useState<"NONE" | "BOOKING" | "BLOCK" | "IMPORT">("NONE");
+  const [waitlist, setWaitlist] = useState<WaitlistItem[]>([]);
+  const [cancelTarget, setCancelTarget] = useState<BookingItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("CUSTOMER");
+  const [priceChange, setPriceChange] = useState<{ oldTotal: number; newTotal: number } | null>(null);
+  const [disaster, setDisaster] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResults, setImportResults] = useState<{ line: number; ok: boolean; message: string }[]>([]);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [rescheduleTarget, setRescheduleTarget] = useState<BookingItem | null>(null);
@@ -138,10 +162,13 @@ export default function DashboardBookingsPage() {
     eventDate: todayIso,
     timeSlot: "NIGHT",
     eventType: "WEDDING",
-    guestCount: "400",
+    guestCount: "",
     status: "CONFIRMED",
     source: "WALK_IN",
-    holdHours: "24",
+    holdHours: "",
+    advanceAmount: "",
+    advanceMethod: "CASH",
+    customTotalRent: "",
     customerName: "",
     customerPhone: "",
     notes: "",
@@ -151,26 +178,27 @@ export default function DashboardBookingsPage() {
     const qs = new URLSearchParams();
     if (filterHall) qs.set("hallId", filterHall);
     if (filterStatus) qs.set("status", filterStatus);
-    const [bRes, hRes] = await Promise.all([
+    const [bRes, hRes, wRes] = await Promise.all([
       fetch(`/api/dashboard/bookings?${qs.toString()}`),
       fetch("/api/dashboard/halls"),
+      fetch("/api/dashboard/waitlist"),
     ]);
+    if (wRes.ok) setWaitlist((await wRes.json()).waitlist); // finance staff cannot open it
     const bData = await bRes.json();
     const hData = await hRes.json();
     const nextBookings: BookingItem[] = bData.bookings || [];
     setBookings(nextBookings);
     setHalls(hData.halls || []);
-    if (selectedBooking) {
-      const refreshed = nextBookings.find((b) => b.id === selectedBooking.id) || null;
-      setSelectedBooking(refreshed);
-    }
-    if (!form.hallId && hData.halls?.[0]?.id) {
-      setForm((prev) => ({ ...prev, hallId: hData.halls[0].id }));
+    setSelectedBooking((prev) => prev && (nextBookings.find((b) => b.id === prev.id) || null));
+    if (hData.halls?.[0]?.id) {
+      setForm((prev) => (prev.hallId ? prev : { ...prev, hallId: hData.halls[0].id }));
     }
   }
 
   useEffect(() => {
     loadAll();
+    const timer = setInterval(() => !document.hidden && loadAll().catch(() => {}), 30_000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterHall, filterStatus]);
 
@@ -205,24 +233,58 @@ export default function DashboardBookingsPage() {
         ? `Date blocked (${data.booking.eventDate} ${data.booking.timeSlot}).`
         : `Booking ${data.booking.referenceCode} created with database lock.`
     );
-    setForm((prev) => ({ ...prev, customerName: "", customerPhone: "", notes: "" }));
+    setForm((prev) => ({ ...prev, customerName: "", customerPhone: "", notes: "", guestCount: "", advanceAmount: "", customTotalRent: "" }));
     loadAll();
   }
 
-  async function updateStatus(id: string, status: string, holdHours?: number) {
+  async function importNotebook(e: React.FormEvent) {
+    e.preventDefault();
+    setImporting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/dashboard/bookings/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hallId: form.hallId, text: importText }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setImportResults([{ line: 0, ok: false, message: data.error || "Could not import." }]);
+        return;
+      }
+      setImportResults(data.results);
+      // Keep only the lines that still need fixing.
+      const failed = new Set(data.results.filter((r: { ok: boolean }) => !r.ok).map((r: { line: number }) => r.line));
+      setImportText(importText.split(/\r?\n/).filter((_, i) => failed.has(i + 1)).join("\n"));
+      loadAll();
+    } catch {
+      setImportResults([{ line: 0, ok: false, message: "Network error. Check the calendar before trying again." }]);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function updateStatus(id: string, status: string, reason?: string) {
     setError("");
     setSuccess("");
     const res = await fetch(`/api/dashboard/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, holdHours }),
+      body: JSON.stringify({ status, cancelReason: reason }),
     });
     const data = await res.json();
     if (!res.ok) {
       setError(data.error || "Conflict or permission error.");
       return;
     }
-    setSuccess(`Updated booking status to ${status}.`);
+    const refund = data.booking.refundDueAmount;
+    setSuccess(
+      status !== "CANCELLED"
+        ? `Updated booking status to ${status}.`
+        : refund === null
+          ? "Booking cancelled. It has no written refund rules, so agree the refund with the customer."
+          : `Booking cancelled. Rent to refund by the agreed rules: ${formatBdt(refund)}.`
+    );
     loadAll();
   }
 
@@ -233,9 +295,18 @@ export default function DashboardBookingsPage() {
     const res = await fetch(`/api/dashboard/bookings/${rescheduleTarget.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventDate: rescheduleDate, timeSlot: rescheduleSlot }),
+      body: JSON.stringify({
+        eventDate: rescheduleDate,
+        timeSlot: rescheduleSlot,
+        disaster,
+        acceptedTotal: priceChange?.newTotal,
+      }),
     });
     const data = await res.json();
+    if (data.priceChange) {
+      setPriceChange(data.priceChange);
+      return;
+    }
     if (!res.ok) {
       setError(data.error || "Could not reschedule — slot conflict.");
       return;
@@ -342,10 +413,10 @@ export default function DashboardBookingsPage() {
             </button>
             <button
               type="button"
-              onClick={() => updateStatus(b.id, "ON_HOLD", 24)}
+              onClick={() => updateStatus(b.id, "ON_HOLD")}
               className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
             >
-              <Clock className="h-3 w-3" /> Hold 24h
+              <Clock className="h-3 w-3" /> Hold
             </button>
             <button
               type="button"
@@ -371,6 +442,8 @@ export default function DashboardBookingsPage() {
               type="button"
               onClick={() => {
                 setRescheduleTarget(b);
+                setPriceChange(null);
+                setDisaster(false);
                 setRescheduleDate(b.eventDate);
                 setRescheduleSlot(b.timeSlot);
               }}
@@ -380,12 +453,28 @@ export default function DashboardBookingsPage() {
             </button>
             <button
               type="button"
-              onClick={() => updateStatus(b.id, "CANCELLED")}
+              onClick={() => {
+                setCancelTarget(b);
+                setCancelReason("CUSTOMER");
+              }}
               className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
             >
               Cancel
             </button>
           </>
+        )}
+        {b.conflict && (
+          <span className="rounded-lg bg-rose-100 px-2 py-1 text-xs font-semibold text-rose-800">Slot already taken</span>
+        )}
+        {!b.isBlockedDate && (
+          <a
+            href={b.quoteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Quote
+          </a>
         )}
         {!b.isBlockedDate && (
           <a
@@ -414,6 +503,16 @@ export default function DashboardBookingsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setImportResults([]);
+              setShowModal("IMPORT");
+            }}
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Import notebook
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -941,6 +1040,35 @@ export default function DashboardBookingsPage() {
         </section>
       )}
 
+      {waitlist.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-sm font-bold text-slate-900">Waitlist ({waitlist.length})</h2>
+          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+            {waitlist.map((w) => (
+              <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-slate-700">
+                  <strong className="text-slate-900">{w.name}</strong> ({w.phone}) wants {w.hall.name}, {w.eventDate}{" "}
+                  {w.timeSlot.replace("_", " ")}
+                </span>
+                {w.whatsappUrl ? (
+                  <a
+                    href={w.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    Date is free: tell them
+                    {w.offerExpiresAt && ` before ${new Date(w.offerExpiresAt).toLocaleString()}`}
+                  </a>
+                ) : (
+                  <span className="text-xs text-slate-500">Waiting</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Bookings Table (always accessible below calendar or standalone in LIST mode) */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-3 text-sm font-bold text-slate-900">
@@ -1016,12 +1144,17 @@ export default function DashboardBookingsPage() {
       </div>
 
       {/* Walk-in / Block Modal */}
-      {showModal !== "NONE" && (
+      {(showModal === "BOOKING" || showModal === "BLOCK") && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={createEntry}
-            className="w-full max-w-lg space-y-3 rounded-2xl bg-white p-6 shadow-xl"
+            className="max-h-[92vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
           >
+            {error && (
+              <p role="alert" className="rounded-lg bg-rose-50 p-2.5 text-sm font-medium text-rose-700">
+                {error}
+              </p>
+            )}
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
                 {showModal === "BLOCK"
@@ -1074,6 +1207,7 @@ export default function DashboardBookingsPage() {
                 />
                 <input
                   required
+                  type="tel"
                   placeholder="017XXXXXXXX"
                   value={form.customerPhone}
                   onChange={(e) => setForm({ ...form, customerPhone: e.target.value })}
@@ -1092,7 +1226,8 @@ export default function DashboardBookingsPage() {
                 </select>
                 <input
                   type="number"
-                  placeholder="Guests"
+                  min={10}
+                  placeholder="Guests (optional)"
                   value={form.guestCount}
                   onChange={(e) => setForm({ ...form, guestCount: e.target.value })}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -1113,6 +1248,34 @@ export default function DashboardBookingsPage() {
                   <option value="WALK_IN">Walk-in</option>
                   <option value="PHONE">Phone Booking</option>
                 </select>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="Advance received (BDT)"
+                  value={form.advanceAmount}
+                  onChange={(e) => setForm({ ...form, advanceAmount: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+                <select
+                  aria-label="Advance payment method"
+                  value={form.advanceMethod}
+                  onChange={(e) => setForm({ ...form, advanceMethod: e.target.value })}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                >
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([value, l]) => (
+                    <option key={value} value={value}>
+                      {l.en}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="Agreed total rent with VAT (empty = list price)"
+                  value={form.customTotalRent}
+                  onChange={(e) => setForm({ ...form, customTotalRent: e.target.value })}
+                  className="col-span-2 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
               </div>
             )}
 
@@ -1133,6 +1296,110 @@ export default function DashboardBookingsPage() {
         </div>
       )}
 
+      {/* Notebook import */}
+      {showModal === "IMPORT" && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={importNotebook}
+            className="max-h-[92vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-slate-900">Import bookings from the notebook</h2>
+            <p className="text-sm text-slate-600">
+              One booking per line: date, slot (DAY, NIGHT or FULL_DAY), name, phone, advance, total rent. The last two can
+              be empty. You can also paste these columns from Excel.
+            </p>
+            <select
+              required
+              aria-label="Hall"
+              value={form.hallId}
+              onChange={(e) => setForm({ ...form, hallId: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+            >
+              {halls.map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+            <textarea
+              required
+              rows={8}
+              aria-label="Booking lines"
+              placeholder="2027-02-12, NIGHT, Rahim Uddin, 01712345678, 30000, 120000"
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs"
+            />
+            {importResults.length > 0 && (
+              <ul role="status" className="max-h-48 space-y-1 overflow-y-auto text-xs">
+                {importResults.map((r) => (
+                  <li key={r.line} className={r.ok ? "text-emerald-700" : "font-medium text-rose-700"}>
+                    {r.line > 0 && `Line ${r.line}: `}
+                    {r.ok ? `added ${r.message}` : r.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowModal("NONE")}
+                className="flex-1 rounded-xl border border-slate-200 py-2 text-sm"
+              >
+                Close
+              </button>
+              <button
+                type="submit"
+                disabled={importing}
+                className="flex-1 rounded-xl bg-brand-700 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {importing ? "Importing..." : "Import"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Cancel */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateStatus(cancelTarget.id, "CANCELLED", cancelReason);
+              setCancelTarget(null);
+            }}
+            className="w-full max-w-sm space-y-3 rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-slate-900">Cancel {cancelTarget.referenceCode}</h2>
+            <label className="block text-sm text-slate-700">
+              Why is it cancelled? This decides the refund.
+              <select
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+              >
+                <option value="CUSTOMER">The customer cancelled</option>
+                <option value="VENUE">The hall cancelled</option>
+                <option value="DISASTER">Flood, curfew or other disaster</option>
+              </select>
+            </label>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="flex-1 rounded-xl border border-slate-200 py-2 text-sm"
+              >
+                Keep booking
+              </button>
+              <button type="submit" className="flex-1 rounded-xl bg-rose-700 py-2 text-sm font-semibold text-white">
+                Cancel booking
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Reschedule Modal */}
       {rescheduleTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -1147,18 +1414,43 @@ export default function DashboardBookingsPage() {
               type="date"
               required
               value={rescheduleDate}
-              onChange={(e) => setRescheduleDate(e.target.value)}
+              onChange={(e) => {
+                setRescheduleDate(e.target.value);
+                setPriceChange(null);
+              }}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             />
             <select
               value={rescheduleSlot}
-              onChange={(e) => setRescheduleSlot(e.target.value)}
+              onChange={(e) => {
+                setRescheduleSlot(e.target.value);
+                setPriceChange(null);
+              }}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
             >
               <option value="DAY">Day</option>
               <option value="NIGHT">Night</option>
               <option value="FULL_DAY">Full Day</option>
             </select>
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={disaster}
+                onChange={(e) => {
+                  setDisaster(e.target.checked);
+                  setPriceChange(null);
+                }}
+              />
+              Moved because of a disaster. No price change if the agreed rules allow it.
+            </label>
+            {error && <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>}
+            {priceChange && (
+              <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-900">
+                Rent changes from {formatBdt(priceChange.oldTotal)} to <strong>{formatBdt(priceChange.newTotal)}</strong>.
+                Tell the customer, then confirm.
+              </p>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"
@@ -1171,7 +1463,7 @@ export default function DashboardBookingsPage() {
                 type="submit"
                 className="flex-1 rounded-xl bg-brand-700 py-2 text-sm font-semibold text-white"
               >
-                Save Schedule
+                {priceChange ? "Confirm new price" : "Save Schedule"}
               </button>
             </div>
           </form>

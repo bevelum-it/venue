@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { expireStaleHolds } from "@/lib/booking-engine";
+import { isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { isCalendarDate, todayInDhaka } from "@/lib/pricing";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { getSlotUnitsForTimeSlot } from "@/lib/slots";
+import { handleApiError } from "@/lib/api-utils";
+
+export async function POST(req: NextRequest) {
+  try {
+    await rateLimit("waitlist-ip", clientIp(req.headers), 40, 60 * 60);
+    const body = await req.json();
+    const hallId = String(body.hallId || "");
+    const eventDate = String(body.eventDate || "");
+    const timeSlot = String(body.timeSlot || "");
+    const name = String(body.customerName || "").trim().slice(0, 100);
+    const phone = normalizeBdPhone(String(body.customerPhone || ""));
+
+    if (!isCalendarDate(eventDate) || eventDate < todayInDhaka() || !["DAY", "NIGHT", "FULL_DAY"].includes(timeSlot)) {
+      return NextResponse.json({ error: "Choose a coming date and a time slot." }, { status: 400 });
+    }
+    if (!name || !isValidBdPhone(phone)) {
+      return NextResponse.json(
+        { error: "Your name and valid 11-digit Bangladeshi mobile number are required." },
+        { status: 400 }
+      );
+    }
+    await rateLimit("waitlist-phone", phone, 5, 60 * 60);
+    await expireStaleHolds();
+
+    const hall = await prisma.hall.findFirst({
+      where: { id: hallId, isActive: true, isPublic: true, venue: { status: "VERIFIED" } },
+      include: { slotLocks: { where: { eventDate, slotUnit: { in: getSlotUnitsForTimeSlot(timeSlot) } } } },
+    });
+    if (!hall) return NextResponse.json({ error: "Selected hall not found." }, { status: 404 });
+    if (hall.slotLocks.length === 0) {
+      return NextResponse.json({ error: "This slot is free. You can send a booking request now." }, { status: 409 });
+    }
+
+    // Joining again keeps the first place in the queue; after a missed offer it starts at the back.
+    const key = { hallId, eventDate, timeSlot, phone };
+    const { count } = await prisma.waitlistEntry.updateMany({
+      where: { ...key, status: { in: ["EXPIRED", "BOOKED"] } },
+      data: { status: "WAITING", offerExpiresAt: null, createdAt: new Date() },
+    });
+    if (count === 0) {
+      await prisma.waitlistEntry.upsert({
+        where: { hallId_eventDate_timeSlot_phone: key },
+        update: {},
+        create: { ...key, venueId: hall.venueId, name },
+      });
+    }
+    return NextResponse.json({ ok: true }, { status: 201 });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

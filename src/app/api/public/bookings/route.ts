@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { buildWhatsAppUrl, getAppUrl, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
 import { calculateBookingEstimate, isCalendarDate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { createBookingWithLock } from "@/lib/booking-engine";
+import { hallMaxGuests } from "@/lib/booking-rules";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -61,7 +62,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Selected hall not found." }, { status: 404 });
     }
 
-    const maxGuests = Math.max(hall.capacityDining, hall.capacityWaiting, hall.capacitySeminar);
+    if (venue.refundPolicyJson && body.acceptPolicy !== true) {
+      return NextResponse.json(
+        { error: "Please read and accept the cancellation and refund rules." },
+        { status: 400 }
+      );
+    }
+
+    const maxGuests = hallMaxGuests(hall);
     if (guestCount > maxGuests) {
       return NextResponse.json(
         { error: `This hall holds up to ${maxGuests} guests.` },
@@ -93,6 +101,9 @@ export async function POST(req: NextRequest) {
       decoration: body.includeDecoration ? pkg?.decorationCharge || 25000 : 0,
       extraAcHours: Math.max(0, Math.min(8, Number(body.extraAcHours) || 0)),
       overtimeHours: Math.max(0, Math.min(6, Number(body.overtimeHours) || 0)),
+      optionalChargeIds: Array.isArray(body.optionalChargeIds)
+        ? body.optionalChargeIds.slice(0, 20).map(String)
+        : [],
     };
 
     const estimate = calculateBookingEstimate({
@@ -139,6 +150,10 @@ export async function POST(req: NextRequest) {
       vatAmount: estimate.vatAmount,
       totalRentPayable: estimate.totalRentPayable,
       securityDepositRequired: estimate.securityDepositRequired,
+      priceBreakdownJson: JSON.stringify(estimate.breakdown),
+      refundPolicyJson: venue.refundPolicyJson,
+      policyAcceptedAt: venue.refundPolicyJson ? new Date() : null,
+      instalmentPlanJson: venue.instalmentPlanJson,
       notes:
         customer.name === customerName
           ? notes
@@ -173,6 +188,10 @@ export async function POST(req: NextRequest) {
         referenceCode: booking.referenceCode,
         trackingUrl: `/track?ref=${booking.referenceCode}&token=${booking.trackingToken}`,
         whatsappVenueUrl,
+        quoteUrl:
+          venue.priceVisibility === "QUOTE_ON_REQUEST"
+            ? null
+            : `/quote/${booking.referenceCode}?token=${booking.trackingToken}`,
         summary: {
           venueName: venue.name,
           hallName: hall.name,

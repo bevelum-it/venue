@@ -184,10 +184,10 @@ async function run() {
     await assert(!leaked, "Zero cross-venue customer leakage between Demo Surma and Demo Barak");
 
     const ledger = computeBookingLedger(210000, 25000, [
-      { category: "RENT_ADVANCE", amount: 100000 },
-      { category: "RENT_PARTIAL", amount: 50000 },
-      { category: "SECURITY_DEPOSIT", amount: 25000 },
-      { category: "DEPOSIT_REFUND", amount: 10000 },
+      { category: "RENT_ADVANCE", amount: 100000, reversesId: null },
+      { category: "RENT_PARTIAL", amount: 50000, reversesId: null },
+      { category: "SECURITY_DEPOSIT", amount: 25000, reversesId: null },
+      { category: "DEPOSIT_REFUND", amount: 10000, reversesId: null },
     ]);
     await assert(ledger.rentPaid === 150000, "Rent paid sums advance + partial accurately (150,000)");
     await assert(ledger.rentDue === 60000, "Rent due calculated separately from deposit (60,000)");

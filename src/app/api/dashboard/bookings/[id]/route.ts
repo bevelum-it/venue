@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
+import { CANCEL_REASONS } from "@/lib/booking-rules";
 import { updateBookingStatusOrScheduleWithLock } from "@/lib/booking-engine";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
-import { isCalendarDate, isTimeSlot, TimeSlotType } from "@/lib/pricing";
+import { isCalendarDate, isTimeSlot, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function PATCH(
@@ -34,6 +35,13 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid event date or time slot." }, { status: 400 });
     }
 
+    if (body.eventDate && String(body.eventDate) < todayInDhaka()) {
+      return NextResponse.json({ error: "The new date has already passed." }, { status: 400 });
+    }
+    if (body.cancelReason && !CANCEL_REASONS.includes(body.cancelReason)) {
+      return NextResponse.json({ error: "Invalid cancellation reason." }, { status: 400 });
+    }
+
     const updated = await updateBookingStatusOrScheduleWithLock({
       bookingId: id,
       venueId: session.venueId, // STRICT tenant scoping
@@ -43,6 +51,9 @@ export async function PATCH(
       timeSlot: body.timeSlot ? (String(body.timeSlot) as TimeSlotType) : undefined,
       hallId: body.hallId ? String(body.hallId) : undefined,
       notes: body.notes !== undefined ? String(body.notes) : undefined,
+      cancelReason: body.cancelReason,
+      disaster: body.disaster === true,
+      acceptedTotal: body.acceptedTotal === undefined ? undefined : Number(body.acceptedTotal),
     });
 
     const appUrl = getAppUrl();
@@ -74,7 +85,7 @@ export async function PATCH(
         action: "BOOKING_UPDATED",
         targetType: "Booking",
         targetId: updated.id,
-        details: `${updated.referenceCode} -> ${updated.status} (${updated.eventDate} ${updated.timeSlot})`,
+        details: `${updated.referenceCode} -> ${updated.status} (${updated.eventDate} ${updated.timeSlot}), rent BDT ${updated.totalRentPayable}${updated.cancelReason ? `, cancelled by ${updated.cancelReason}, refund due ${updated.refundDueAmount ?? "not agreed"}` : ""}${body.disaster === true ? ", disaster date change" : ""}`,
       },
     });
 

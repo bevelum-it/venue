@@ -67,6 +67,8 @@ export default async function VenueMicrositePage({
       operatingHours: true,
       priceVisibility: true,
       vatPercent: true,
+      pricesIncludeVat: true,
+      refundPolicyJson: true,
       defaultSecurityDeposit: true,
       specialDatesJson: true,
       halls: {

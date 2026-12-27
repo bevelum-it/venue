@@ -43,7 +43,7 @@ npm.cmd run db:seed
 npm.cmd run dev
 ```
 
-Checks: `npm.cmd run verify:mvp` (booking rules) and, with the app running, `npm.cmd run verify:security`.
+Checks: `npm.cmd run verify:mvp` (slot locking) and, with the app running, `npm.cmd run verify:security` and `npm.cmd run verify:booking` (prices, refunds, waitlist, import). GitHub runs all three on every pull request.
 
 After changing `prisma/schema.prisma`, create a migration with `npx.cmd prisma migrate dev --name what_changed` and commit it.
 

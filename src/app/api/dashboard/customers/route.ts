@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
         bookings: {
           include: {
             hall: { select: { name: true } },
-            payments: { select: { category: true, amount: true } },
+            payments: { select: { category: true, amount: true, reversesId: true } },
           },
           orderBy: { eventDate: "desc" },
         },

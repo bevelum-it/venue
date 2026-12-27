@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AuthError } from "./auth";
-import { BookingConflictError } from "./booking-engine";
+import { BookingConflictError, PriceChangeError } from "./booking-engine";
+import { RuleError } from "./booking-rules";
 
 export function handleApiError(err: unknown) {
   if (err instanceof AuthError) {
@@ -8,6 +9,15 @@ export function handleApiError(err: unknown) {
   }
   if (err instanceof BookingConflictError) {
     return NextResponse.json({ error: err.message }, { status: 409 });
+  }
+  if (err instanceof PriceChangeError) {
+    return NextResponse.json(
+      { error: err.message, priceChange: { oldTotal: err.oldTotal, newTotal: err.newTotal } },
+      { status: 409 }
+    );
+  }
+  if (err instanceof RuleError) {
+    return NextResponse.json({ error: err.message }, { status: 400 });
   }
   if (err instanceof Error && err.message === "NOT_FOUND") {
     return NextResponse.json({ error: "Record not found" }, { status: 404 });

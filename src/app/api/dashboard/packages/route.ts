@@ -27,6 +27,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Package name is required." }, { status: 400 });
     }
 
+    const price = Math.round(Number(body.price));
+    if (!(price > 0)) {
+      return NextResponse.json({ error: "Package price is required." }, { status: 400 });
+    }
+
     if (body.hallId) {
       const hall = await prisma.hall.findFirst({
         where: { id: String(body.hallId), venueId: session.venueId },
@@ -51,7 +56,7 @@ export async function POST(req: NextRequest) {
         nameBn: body.nameBn ? String(body.nameBn).trim() : null,
         eventType: String(body.eventType || "WEDDING"),
         slotType: String(body.slotType || "NIGHT"),
-        price: Math.max(0, Number(body.price) || 100000),
+        price,
         outsideCateringCharge: Math.max(0, Number(body.outsideCateringCharge) || 0),
         lightingCharge: Math.max(0, Number(body.lightingCharge) || 0),
         decorationCharge: Math.max(0, Number(body.decorationCharge) || 0),

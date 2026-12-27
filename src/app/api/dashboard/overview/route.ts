@@ -3,7 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, requireVenueRole } from "@/lib/auth";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { computeBookingLedger } from "@/lib/ledger";
-import { todayInDhaka } from "@/lib/pricing";
+import { dateInDhaka, todayInDhaka } from "@/lib/pricing";
+import { addDaysTo, instalmentSchedule, parseInstalmentPlan } from "@/lib/booking-rules";
+import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function GET() {
@@ -31,7 +33,7 @@ export async function GET() {
         include: {
           hall: { select: { name: true } },
           customer: { select: { name: true, phone: true } },
-          payments: { select: { category: true, amount: true } },
+          payments: { select: { category: true, amount: true, reversesId: true } },
         },
         orderBy: { createdAt: "desc" },
       }),
@@ -57,6 +59,16 @@ export async function GET() {
     let totalReceivable = 0;
     let totalRentCollected = 0;
     let totalDepositsHeld = 0;
+    const remindUntil = addDaysTo(today, 3);
+    const paymentReminders: {
+      id: string;
+      referenceCode: string;
+      customerName: string;
+      dueDate: string;
+      amount: number;
+      overdue: boolean;
+      whatsappUrl: string;
+    }[] = [];
 
     for (const b of bookings) {
       if (b.isBlockedDate || b.status === "CANCELLED" || b.status === "REJECTED") continue;
@@ -65,6 +77,31 @@ export async function GET() {
       totalDepositsHeld += l.depositHeld;
       if (b.status === "CONFIRMED" || b.status === "ON_HOLD" || b.status === "COMPLETED") {
         totalReceivable += l.rentDue;
+      }
+      if (b.status === "CONFIRMED" || b.status === "ON_HOLD") {
+        const due = instalmentSchedule(
+          parseInstalmentPlan(b.instalmentPlanJson),
+          b.totalRentPayable,
+          b.eventDate,
+          dateInDhaka(b.createdAt),
+          l.rentPaid
+        ).filter((i) => i.remaining > 0 && i.dueDate <= remindUntil);
+        if (due.length > 0) {
+          const amount = due.reduce((sum, i) => sum + i.remaining, 0);
+          const dueDate = due[0].dueDate;
+          paymentReminders.push({
+            id: b.id,
+            referenceCode: b.referenceCode,
+            customerName: b.customer.name,
+            dueDate,
+            amount,
+            overdue: dueDate < today,
+            whatsappUrl: buildWhatsAppUrl(
+              b.customer.phone,
+              `Assalamu Alaikum ${b.customer.name}, BDT ${amount.toLocaleString()} for your booking ${b.referenceCode} at ${session.venueName} is due on ${dueDate}. Details: ${getAppUrl()}/track?ref=${b.referenceCode}&token=${b.trackingToken}`
+            ),
+          });
+        }
       }
     }
 
@@ -86,6 +123,7 @@ export async function GET() {
         dayLocked: h.slotLocks.some((s) => s.slotUnit === "DAY"),
         nightLocked: h.slotLocks.some((s) => s.slotUnit === "NIGHT"),
       })),
+      paymentReminders: paymentReminders.sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
       recentBookings: bookings.slice(0, 8),
       notifications,
     });

@@ -1,11 +1,13 @@
 export interface PaymentLike {
   category: string;
   amount: number;
+  reversesId: string | null; // set when this entry cancels an earlier one recorded by mistake
 }
 
 export interface LedgerSummary {
   totalRentPayable: number;
-  rentPaid: number;
+  rentPaid: number; // after refunds
+  rentRefunded: number;
   rentDue: number;
   securityDepositRequired: number;
   depositCollected: number;
@@ -20,20 +22,25 @@ export function computeBookingLedger(
   payments: PaymentLike[]
 ): LedgerSummary {
   let rentPaid = 0;
+  let rentRefunded = 0;
   let depositCollected = 0;
   let depositRefunded = 0;
 
   for (const p of payments) {
+    const amount = p.reversesId ? -p.amount : p.amount;
     if (
       p.category === "RENT_ADVANCE" ||
       p.category === "RENT_PARTIAL" ||
       p.category === "RENT_FINAL"
     ) {
-      rentPaid += p.amount;
+      rentPaid += amount;
+    } else if (p.category === "RENT_REFUND") {
+      rentPaid -= amount;
+      rentRefunded += amount;
     } else if (p.category === "SECURITY_DEPOSIT") {
-      depositCollected += p.amount;
+      depositCollected += amount;
     } else if (p.category === "DEPOSIT_REFUND") {
-      depositRefunded += p.amount;
+      depositRefunded += amount;
     }
   }
 
@@ -49,6 +56,7 @@ export function computeBookingLedger(
   return {
     totalRentPayable,
     rentPaid,
+    rentRefunded,
     rentDue,
     securityDepositRequired,
     depositCollected,
@@ -76,6 +84,7 @@ export const PAYMENT_CATEGORY_LABELS: Record<string, { en: string; bn: string }>
   RENT_ADVANCE: { en: "Rent Advance", bn: "ভাড়ার অগ্রিম" },
   RENT_PARTIAL: { en: "Rent Partial Payment", bn: "আংশিক ভাড়া পরিশোধ" },
   RENT_FINAL: { en: "Final Rent Settlement", bn: "চূড়ান্ত ভাড়া পরিশোধ" },
+  RENT_REFUND: { en: "Rent Refund", bn: "ভাড়া ফেরত" },
   SECURITY_DEPOSIT: { en: "Refundable Security Deposit", bn: "ফেরতযোগ্য সিকিউরিটি ডিপোজিট" },
   DEPOSIT_REFUND: { en: "Security Deposit Refund", bn: "সিকিউরিটি ডিপোজিট ফেরত" },
 };

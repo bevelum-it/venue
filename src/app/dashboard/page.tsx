@@ -44,6 +44,15 @@ interface OverviewData {
     hall: { name: string };
     customer: { name: string; phone: string };
   }[];
+  paymentReminders: {
+    id: string;
+    referenceCode: string;
+    customerName: string;
+    dueDate: string;
+    amount: number;
+    overdue: boolean;
+    whatsappUrl: string;
+  }[];
   notifications: { id: string; title: string; message: string; createdAt: string }[];
 }
 
@@ -152,6 +161,32 @@ export default function DashboardOverviewPage() {
           </>
         )}
       </div>
+
+      {data.paymentReminders.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-bold text-slate-900">Instalments to remind about</h2>
+          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+            {data.paymentReminders.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-slate-700">
+                  <strong className="text-slate-900">{r.customerName}</strong> ({r.referenceCode}): {formatBdt(r.amount)},{" "}
+                  <span className={r.overdue ? "font-semibold text-rose-700" : ""}>
+                    {r.overdue ? "overdue since" : "due"} {r.dueDate}
+                  </span>
+                </span>
+                <a
+                  href={r.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  Remind on WhatsApp
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Hall Availability Today */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

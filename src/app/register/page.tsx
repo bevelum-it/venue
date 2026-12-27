@@ -4,10 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Building2, CheckCircle2 } from "lucide-react";
+import { HALL_REQUIRED_FIELDS } from "@/lib/hall-fields";
 
 export default function RegisterVenuePage() {
   const router = useRouter();
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<Record<string, string>>({
     ownerName: "",
     phone: "",
     email: "",
@@ -17,10 +18,6 @@ export default function RegisterVenuePage() {
     city: "Sylhet",
     area: "",
     address: "",
-    capacityDining: "400",
-    capacityWaiting: "600",
-    basePriceDay: "70000",
-    basePriceNight: "90000",
     kycTradeLicense: "",
     kycTinNumber: "",
   });
@@ -154,20 +151,19 @@ export default function RegisterVenuePage() {
                   onChange={(e) => update("address", e.target.value)}
                   className="sm:col-span-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"
                 />
-                <input
-                  type="number"
-                  placeholder="Dining Capacity (seated)"
-                  value={form.capacityDining}
-                  onChange={(e) => update("capacityDining", e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Waiting Capacity"
-                  value={form.capacityWaiting}
-                  onChange={(e) => update("capacityWaiting", e.target.value)}
-                  className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"
-                />
+                {HALL_REQUIRED_FIELDS.map(({ key, label }) => (
+                  <input
+                    key={key}
+                    required
+                    type="number"
+                    min={1}
+                    placeholder={label}
+                    aria-label={label}
+                    value={form[key] ?? ""}
+                    onChange={(e) => update(key, e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-brand-500"
+                  />
+                ))}
               </div>
             </div>
 

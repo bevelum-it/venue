@@ -1,0 +1,46 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: venueflow
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway values: this database exists only while the job runs.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/venueflow
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/venueflow
+      JWT_SECRET: ci-only-secret-that-is-never-used-anywhere-else
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npx prisma migrate deploy
+      - name: Schema and migrations agree
+        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run: npm run db:seed
+      - run: npm run build
+      - name: Start the app
+        run: |
+          npm start &
+          timeout 60 sh -c 'until curl -sf -o /dev/null http://localhost:3000/login; do sleep 1; done'
+      - run: npm run verify:mvp
+      - run: npm run verify:security
+      - run: npm run verify:booking

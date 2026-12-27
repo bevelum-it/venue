@@ -20,9 +20,11 @@ import {
 import { Navbar } from "./Navbar";
 import { DICT, Lang } from "@/lib/i18n";
 import { buildWhatsAppUrl, formatBdt, safeJsonParse } from "@/lib/phone";
-import { calculateBookingEstimate, TimeSlotType } from "@/lib/pricing";
+import { calculateBookingEstimate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
+import { describePolicy, parseCharges, parsePolicy, slotHours, SlotTimes } from "@/lib/booking-rules";
+import { PriceLines } from "./PriceLines";
 
-export interface MicrositeHall {
+export interface MicrositeHall extends SlotTimes {
   id: string;
   name: string;
   nameBn: string | null;
@@ -43,6 +45,8 @@ export interface MicrositeHall {
   acIncludedHours: number;
   acExtraHourRate: number;
   overtimeHourRate: number;
+  chargesJson: string;
+  plateCostEstimate: number | null;
 }
 
 export interface MicrositePackage {
@@ -77,6 +81,8 @@ export interface MicrositeVenue {
   operatingHours: string;
   priceVisibility: string;
   vatPercent: number;
+  pricesIncludeVat: boolean;
+  refundPolicyJson: string | null;
   defaultSecurityDeposit: number;
   specialDatesJson: string;
   halls: MicrositeHall[];
@@ -139,6 +145,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const [includeLighting, setIncludeLighting] = useState(false);
   const [includeDecoration, setIncludeDecoration] = useState(false);
   const [extraAcHours, setExtraAcHours] = useState(0);
+  const [optionalChargeIds, setOptionalChargeIds] = useState<string[]>([]);
+  const [acceptPolicy, setAcceptPolicy] = useState(false);
+  const [waitlisted, setWaitlisted] = useState(false);
 
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -149,6 +158,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     referenceCode: string;
     trackingUrl: string;
     whatsappVenueUrl: string;
+    quoteUrl: string | null;
   } | null>(null);
 
   const [lightboxImg, setLightboxImg] = useState<string | null>(null);
@@ -161,19 +171,40 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
   useEffect(() => {
     if (!selectedHallId) return;
+    let current = true;
+    const load = () =>
+      fetch(
+        `/api/public/venues/${venue.slug}/availability?hallId=${encodeURIComponent(
+          selectedHallId
+        )}&month=${encodeURIComponent(month)}`
+      )
+        .then((r) => r.json())
+        .then((d) => current && d.days && setDays(d.days))
+        .catch(() => {}); // keep the last calendar; the server checks the slot again anyway
     setLoadingCal(true);
-    fetch(
-      `/api/public/venues/${venue.slug}/availability?hallId=${encodeURIComponent(
-        selectedHallId
-      )}&month=${encodeURIComponent(month)}`
-    )
-      .then((r) => r.json())
-      .then((d) => setDays(d.days || []))
-      .catch(() => setDays([]))
-      .finally(() => setLoadingCal(false));
+    setDays([]);
+    load().finally(() => current && setLoadingCal(false));
+    const timer = setInterval(() => !document.hidden && load(), 20_000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
   }, [selectedHallId, month, venue.slug]);
 
   const selectedDayInfo = days.find((d) => d.date === selectedDate);
+  const slotTaken = Boolean(
+    selectedDayInfo &&
+      ((timeSlot !== "NIGHT" && selectedDayInfo.dayLocked) || (timeSlot !== "DAY" && selectedDayInfo.nightLocked))
+  );
+  const policy = parsePolicy(venue.refundPolicyJson);
+  const optionalCharges = parseCharges(selectedHall?.chargesJson).filter((c) => c.optional);
+  const hallId = selectedHall?.id;
+  useEffect(() => {
+    setOptionalChargeIds([]);
+  }, [hallId]);
+  useEffect(() => {
+    setWaitlisted(false);
+  }, [hallId, selectedDate, timeSlot]);
 
   const estimate = useMemo(() => {
     if (!selectedHall || !selectedDate) return null;
@@ -188,6 +219,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
         lighting: includeLighting ? selectedPkg?.lightingCharge || 15000 : 0,
         decoration: includeDecoration ? selectedPkg?.decorationCharge || 25000 : 0,
         extraAcHours,
+        optionalChargeIds,
       },
     });
   }, [
@@ -200,6 +232,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     includeLighting,
     includeDecoration,
     extraAcHours,
+    optionalChargeIds,
   ]);
 
   const firstWeekdayOffset = useMemo(() => {
@@ -216,6 +249,23 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     }
     setSubmitting(true);
     try {
+      if (slotTaken) {
+        const res = await fetch("/api/public/waitlist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            hallId: selectedHall.id,
+            eventDate: selectedDate,
+            timeSlot,
+            customerName,
+            customerPhone,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) setWaitlisted(true);
+        else setErrorMsg(data.error || "Could not join the waitlist.");
+        return;
+      }
       const res = await fetch("/api/public/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -231,6 +281,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
           includeLighting,
           includeDecoration,
           extraAcHours,
+          optionalChargeIds,
+          acceptPolicy,
           customerName,
           customerPhone,
           notes,
@@ -245,6 +297,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
         referenceCode: data.referenceCode,
         trackingUrl: data.trackingUrl,
         whatsappVenueUrl: data.whatsappVenueUrl,
+        quoteUrl: data.quoteUrl,
       });
     } catch {
       setErrorMsg("Network error. Please try again.");
@@ -390,7 +443,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                             <h3 className="text-lg font-bold text-slate-900">
                               {lang === "bn" && hall.nameBn ? hall.nameBn : hall.name}
                             </h3>
-                            <p className="text-xs text-slate-500">{hall.sizeSqFt.toLocaleString()} sq ft</p>
+                            {hall.sizeSqFt > 0 && (
+                              <p className="text-xs text-slate-500">{hall.sizeSqFt.toLocaleString()} sq ft</p>
+                            )}
                           </div>
                           {isSelected && (
                             <span className="rounded-full bg-brand-100 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
@@ -557,7 +612,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     const isSelected = d.date === selectedDate;
                     const cls =
                       d.status === "BOOKED"
-                        ? "bg-rose-100 text-rose-700 border-rose-200 cursor-not-allowed line-through"
+                        ? `bg-rose-100 text-rose-700 line-through ${isSelected ? "border-rose-600 ring-1 ring-rose-600" : "border-rose-200"}`
                         : d.status === "PARTIAL"
                           ? isSelected
                             ? "bg-amber-600 text-white border-amber-700"
@@ -570,14 +625,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       <button
                         type="button"
                         key={d.date}
-                        disabled={d.status === "BOOKED" || loadingCal}
+                        disabled={d.date < todayInDhaka() || loadingCal}
                         onClick={() => {
                           setSelectedDate(d.date);
                           if (d.dayLocked && !d.nightLocked) setTimeSlot("NIGHT");
                           if (d.nightLocked && !d.dayLocked) setTimeSlot("DAY");
                         }}
                         title={`${d.date}: ${d.status} • ${d.tierLabel}`}
-                        className={`relative flex h-10 flex-col items-center justify-center rounded-lg border text-xs font-semibold transition ${cls}`}
+                        className={`relative flex h-10 flex-col items-center justify-center rounded-lg border text-xs font-semibold transition disabled:opacity-40 ${cls}`}
                       >
                         <span>{d.day}</span>
                         {d.tierTag === "LOGNO" && (
@@ -632,6 +687,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         <MessageCircle className="h-4 w-4" />
                         Notify Venue on WhatsApp
                       </a>
+                      {confirmedResult.quoteUrl && (
+                        <Link
+                          href={confirmedResult.quoteUrl}
+                          className="inline-flex items-center justify-center rounded-xl border border-emerald-300 bg-white px-4 py-2.5 font-bn text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                        >
+                          বাংলা কোটেশন দেখুন
+                        </Link>
+                      )}
                       <Link
                         href={confirmedResult.trackingUrl}
                         className="inline-flex items-center justify-center rounded-xl border border-emerald-300 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
@@ -666,17 +729,15 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           onChange={(e) => setTimeSlot(e.target.value as TimeSlotType)}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >
-                          <option value="DAY" disabled={selectedDayInfo?.dayLocked}>
-                            Day {selectedDayInfo?.dayLocked ? "(Booked)" : ""}
+                          <option value="DAY">
+                            Day {selectedHall && slotHours(selectedHall, "DAY")} {selectedDayInfo?.dayLocked ? "(Booked)" : ""}
                           </option>
-                          <option value="NIGHT" disabled={selectedDayInfo?.nightLocked}>
-                            Night {selectedDayInfo?.nightLocked ? "(Booked)" : ""}
+                          <option value="NIGHT">
+                            Night {selectedHall && slotHours(selectedHall, "NIGHT")} {selectedDayInfo?.nightLocked ? "(Booked)" : ""}
                           </option>
-                          <option
-                            value="FULL_DAY"
-                            disabled={selectedDayInfo?.dayLocked || selectedDayInfo?.nightLocked}
-                          >
-                            Full Day
+                          <option value="FULL_DAY">
+                            Full Day{" "}
+                            {selectedDayInfo?.dayLocked || selectedDayInfo?.nightLocked ? "(Booked)" : ""}
                           </option>
                         </select>
                       </div>
@@ -703,6 +764,10 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         <input
                           type="number"
                           min={20}
+                          max={
+                            selectedHall &&
+                            Math.max(selectedHall.capacityDining, selectedHall.capacityWaiting, selectedHall.capacitySeminar)
+                          }
                           value={guestCount}
                           onChange={(e) => setGuestCount(Number(e.target.value))}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
@@ -736,7 +801,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           checked={includeOutsideCatering}
                           onChange={(e) => setIncludeOutsideCatering(e.target.checked)}
                         />
-                        Outside catering fee
+                        Outside catering fee ({formatBdt(selectedPkg?.outsideCateringCharge || 20000)})
                       </label>
                       <label className="flex items-center gap-2">
                         <input
@@ -744,7 +809,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           checked={includeLighting}
                           onChange={(e) => setIncludeLighting(e.target.checked)}
                         />
-                        Additional lighting setup
+                        Additional lighting setup ({formatBdt(selectedPkg?.lightingCharge || 15000)})
                       </label>
                       <label className="flex items-center gap-2">
                         <input
@@ -752,58 +817,53 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           checked={includeDecoration}
                           onChange={(e) => setIncludeDecoration(e.target.checked)}
                         />
-                        Stage decoration add-on
+                        Stage decoration add-on ({formatBdt(selectedPkg?.decorationCharge || 25000)})
                       </label>
-                      <div className="flex items-center justify-between pt-1">
-                        <span>Extra AC hours ({formatBdt(selectedHall?.acExtraHourRate || 2500)}/hr)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={8}
-                          value={extraAcHours}
-                          onChange={(e) => setExtraAcHours(Number(e.target.value))}
-                          className="w-14 rounded border border-slate-200 px-2 py-0.5 text-right"
-                        />
-                      </div>
+                      {optionalCharges.map((c) => (
+                        <label key={c.id} className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={optionalChargeIds.includes(c.id)}
+                            onChange={(e) =>
+                              setOptionalChargeIds((ids) =>
+                                e.target.checked ? [...ids, c.id] : ids.filter((id) => id !== c.id)
+                              )
+                            }
+                          />
+                          {c.label} ({formatBdt(c.amount)})
+                        </label>
+                      ))}
+                      {!!selectedHall?.acExtraHourRate && (
+                        <div className="flex items-center justify-between pt-1">
+                          <span>Extra AC hours ({formatBdt(selectedHall.acExtraHourRate)}/hr)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={8}
+                            value={extraAcHours}
+                            onChange={(e) => setExtraAcHours(Number(e.target.value))}
+                            className="w-14 rounded border border-slate-200 px-2 py-0.5 text-right"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* Estimate Summary */}
                     {estimate && venue.priceVisibility !== "QUOTE_ON_REQUEST" && (
                       <div className="rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-slate-700">Base rent ({timeSlot})</span>
-                          <span className="font-semibold">{formatBdt(estimate.baseSlotRent)}</span>
-                        </div>
-                        {estimate.tierAdjustment !== 0 && (
-                          <div className="mt-1 flex justify-between text-amber-800">
-                            <span>{estimate.tierInfo.label}</span>
-                            <span>
-                              {estimate.tierAdjustment > 0 ? "+" : ""}
-                              {formatBdt(estimate.tierAdjustment)}
-                            </span>
-                          </div>
-                        )}
-                        {estimate.addonsTotal > 0 && (
-                          <div className="mt-1 flex justify-between">
-                            <span className="text-slate-700">Add-ons total</span>
-                            <span>{formatBdt(estimate.addonsTotal)}</span>
-                          </div>
-                        )}
-                        {estimate.vatAmount > 0 && (
-                          <div className="mt-1 flex justify-between">
-                            <span className="text-slate-700">VAT ({estimate.vatPercent}%)</span>
-                            <span>{formatBdt(estimate.vatAmount)}</span>
-                          </div>
-                        )}
-                        <div className="mt-2 flex justify-between border-t border-brand-200 pt-2 text-sm font-bold text-brand-900">
-                          <span>{t.rentLabel}</span>
-                          <span>{formatBdt(estimate.totalRentPayable)}</span>
-                        </div>
+                        <PriceLines breakdown={estimate.breakdown} lang={lang} />
                         <div className="mt-1.5 flex justify-between text-slate-700">
                           <span>{t.depositLabel}</span>
                           <span className="font-semibold">{formatBdt(estimate.securityDepositRequired)}</span>
                         </div>
                         <p className="mt-1 text-[10px] text-slate-500">{t.depositNote}</p>
+                        {selectedHall.plateCostEstimate && (
+                          <p className="mt-1.5 text-slate-700">
+                            {lang === "bn" ? "খাবারের আনুমানিক খরচ (ভাড়ার বাইরে): " : "Estimated food cost (not in the rent): "}
+                            {formatBdt(selectedHall.plateCostEstimate)} × {guestCount} ={" "}
+                            <strong>{formatBdt(selectedHall.plateCostEstimate * guestCount)}</strong>
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -833,6 +893,47 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                     />
 
+                    {!slotTaken &&
+                      (policy ? (
+                        <div className="rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
+                          <div className="font-semibold text-slate-900">
+                            {lang === "bn" ? "বাতিল ও ফেরতের নিয়ম" : "Cancellation and refund rules"}
+                          </div>
+                          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                            {describePolicy(policy, lang).map((line) => (
+                              <li key={line}>{line}</li>
+                            ))}
+                          </ul>
+                          <label className="mt-2 flex items-center gap-2 font-semibold">
+                            <input
+                              type="checkbox"
+                              required
+                              checked={acceptPolicy}
+                              onChange={(e) => setAcceptPolicy(e.target.checked)}
+                            />
+                            {lang === "bn" ? "আমি নিয়মগুলো পড়েছি ও মানি" : "I have read and accept these rules"}
+                          </label>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          {lang === "bn"
+                            ? "এই হল এখনো লিখিত ফেরতের নিয়ম দেয়নি। টাকা দেওয়ার আগে জেনে নিন।"
+                            : "This hall has no written refund rules yet. Ask before you pay."}
+                        </p>
+                      ))}
+
+                    {slotTaken && (
+                      <p className="rounded-lg bg-amber-50 p-2.5 text-xs font-medium text-amber-900">
+                        {waitlisted
+                          ? lang === "bn"
+                            ? "আপনি অপেক্ষার তালিকায় আছেন। তারিখটি খালি হলে হল আপনাকে জানাবে।"
+                            : "You are on the waitlist. The hall will contact you if this date becomes free."
+                          : lang === "bn"
+                            ? "এই সময়টি আগেই নেওয়া হয়েছে। নাম ও ফোন দিয়ে অপেক্ষার তালিকায় থাকতে পারেন।"
+                            : "This slot is already taken. Leave your name and phone to join the waitlist."}
+                      </p>
+                    )}
+
                     {errorMsg && (
                       <div className="rounded-lg bg-rose-50 p-2.5 text-xs font-medium text-rose-700">
                         {errorMsg}
@@ -841,10 +942,16 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                     <button
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitting || waitlisted}
                       className="w-full rounded-xl bg-brand-700 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60"
                     >
-                      {submitting ? "Submitting..." : t.submitRequest}
+                      {submitting
+                        ? "Submitting..."
+                        : slotTaken
+                          ? lang === "bn"
+                            ? "অপেক্ষার তালিকায় যোগ দিন"
+                            : "Join the waitlist"
+                          : t.submitRequest}
                     </button>
                     <p className="flex items-center justify-center gap-1 text-[11px] text-slate-500">
                       <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
