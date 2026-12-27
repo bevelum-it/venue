@@ -22,6 +22,8 @@ h1,
 h2,
 h3 {
   font-family: "Cormorant Garamond", "Hind Siliguri", serif;
+  /* This font draws 1 like a small i unless told to use full-height numbers. */
+  font-variant-numeric: lining-nums;
 }
 
 html::before,
@@ -85,8 +87,12 @@ body::after {
     transform: translate3d(0, 0.9rem, 0);
   }
 }
-/* Phones: keep the lamps out from behind the text. */
+/* Phones: keep the motifs and lamps faint, so text on top stays readable. */
 @media (max-width: 767px) {
+  html::before,
+  html::after {
+    opacity: 0.12;
+  }
   body::before,
   body::after {
     opacity: 0.35;
@@ -98,6 +104,10 @@ body::after {
   body::before,
   body::after {
     animation: none;
+  }
+  html::before,
+  html::after {
+    transform: perspective(900px) rotateX(42deg);
   }
 }
 
