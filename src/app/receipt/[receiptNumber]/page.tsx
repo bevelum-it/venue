@@ -12,6 +12,8 @@ import { PriceLines } from "@/components/PriceLines";
 import { dateTimeInDhaka, readBreakdown } from "@/lib/pricing";
 import { ReceiptPrintActions } from "@/components/ReceiptPrintActions";
 
+import { isTrackingToken, trackingToken } from "@/lib/tracking-token";
+
 export const dynamic = "force-dynamic";
 
 export default async function ReceiptPage({
@@ -46,7 +48,7 @@ export default async function ReceiptPage({
   const authorizedStaff =
     session &&
     (session.role === "SUPER_ADMIN" || session.venueId === payment.venueId);
-  const authorizedCustomer = token === payment.booking.trackingToken;
+  const authorizedCustomer = isTrackingToken(payment.booking, token);
 
   if (!authorizedStaff && !authorizedCustomer) {
     return (
@@ -78,7 +80,7 @@ export default async function ReceiptPage({
   const appUrl = getAppUrl();
   const whatsappUrl = buildWhatsAppUrl(
     payment.booking.customer.phone,
-    `Official Payment Receipt (${payment.receiptNumber})\nVenue: ${payment.venue.name}\nBooking Ref: ${payment.booking.referenceCode}\nAmount: BDT ${payment.amount.toLocaleString()}\nType: ${PAYMENT_CATEGORY_LABELS[payment.category]?.en || payment.category}\nView/Download PDF: ${appUrl}/receipt/${payment.receiptNumber}?token=${payment.booking.trackingToken}`
+    `Official Payment Receipt (${payment.receiptNumber})\nVenue: ${payment.venue.name}\nBooking Ref: ${payment.booking.referenceCode}\nAmount: BDT ${payment.amount.toLocaleString()}\nType: ${PAYMENT_CATEGORY_LABELS[payment.category]?.en || payment.category}\nView/Download PDF: ${appUrl}/receipt/${payment.receiptNumber}?token=${trackingToken(payment.bookingId)}`
   );
 
   const cat = PAYMENT_CATEGORY_LABELS[payment.category] || {
@@ -94,7 +96,7 @@ export default async function ReceiptPage({
     <div className="min-h-screen bg-slate-100 px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <div className="no-print mb-4 flex items-center justify-between text-xs text-slate-600">
-          <Link href={`/track?ref=${payment.booking.referenceCode}&token=${payment.booking.trackingToken}`} className="font-semibold hover:underline">
+          <Link href={`/track?ref=${payment.booking.referenceCode}&token=${trackingToken(payment.bookingId)}`} className="font-semibold hover:underline">
             ← Back to Booking
           </Link>
           {authorizedStaff && (

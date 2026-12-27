@@ -4,10 +4,6 @@ import crypto from "crypto";
 
 const prisma = new PrismaClient();
 
-function makeToken() {
-  return crypto.randomBytes(16).toString("hex");
-}
-
 function getDateOffset(daysFromToday: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() + daysFromToday);
@@ -76,7 +72,7 @@ async function main() {
         "সিলেটের অন্যতম আধুনিক ও শীতাতপ নিয়ন্ত্রিত কনভেনশন সেন্টার। বিয়ে, ওয়ালিমা, গায়ে হলুদ, কর্পোরেট সেমিনার ও পারিবারিক অনুষ্ঠানের জন্য প্রশস্ত হলরুম ও নিজস্ব পার্কিং সুবিধা।",
       coverImageUrl:
         "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80",
-      galleryJson: JSON.stringify([
+      galleryJson: ([
         "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=80",
@@ -86,7 +82,7 @@ async function main() {
       priceVisibility: "EXACT",
       vatPercent: 5,
       defaultSecurityDeposit: 25000,
-      specialDatesJson: JSON.stringify({
+      specialDatesJson: ({
         [logno1]: "LOGNO",
         [logno2]: "LOGNO",
         [offSeason1]: "OFF_SEASON",
@@ -152,7 +148,7 @@ async function main() {
         nameBn: "গ্র্যান্ড ক্রিস্টাল হল",
         description:
           "Pillar-less chandelier ballroom with hydraulic bridal stage, dedicated VIP lounge, and full backup diesel generator.",
-        imagesJson: JSON.stringify([
+        imagesJson: ([
           "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80",
           "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=80",
         ]),
@@ -160,7 +156,7 @@ async function main() {
         capacityWaiting: 1200,
         capacitySeminar: 1000,
         sizeSqFt: 11500,
-        facilitiesJson: JSON.stringify([
+        facilitiesJson: ([
           "Central AC",
           "Generator Backup",
           "Parking (120 cars)",
@@ -196,14 +192,14 @@ async function main() {
         nameBn: "রয়্যাল মেজানাইন হল",
         description:
           "Intimate modern banquet space tailored for gaye holud, akht, birthday celebrations, and executive seminars.",
-        imagesJson: JSON.stringify([
+        imagesJson: ([
           "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=1200&q=80",
         ]),
         capacityDining: 350,
         capacityWaiting: 500,
         capacitySeminar: 400,
         sizeSqFt: 5200,
-        facilitiesJson: JSON.stringify([
+        facilitiesJson: ([
           "Central AC",
           "Generator Backup",
           "Parking (50 cars)",
@@ -242,7 +238,7 @@ async function main() {
           outsideCateringCharge: 25000,
           lightingCharge: 18000,
           decorationCharge: 35000,
-          inclusionsJson: JSON.stringify([
+          inclusionsJson: ([
             "6 hours Central AC",
             "Basic floral stage frame",
             "Red carpet entry",
@@ -261,7 +257,7 @@ async function main() {
           outsideCateringCharge: 15000,
           lightingCharge: 10000,
           decorationCharge: 22000,
-          inclusionsJson: JSON.stringify([
+          inclusionsJson: ([
             "5 hours Central AC",
             "Sound system & DJ booth",
             "Ambient marigold warm lights",
@@ -328,15 +324,14 @@ async function main() {
         hallId: grandCrystal.id,
         customerId: cust1.id,
         referenceCode: "VF-2612-AMN1",
-        trackingToken: makeToken(),
-        eventDate: dateToday,
+        eventDate: new Date(dateToday),
         timeSlot: "NIGHT",
         eventType: "RECEPTION",
         guestCount: 750,
         status: "CONFIRMED",
         source: "WALK_IN",
         rentAmount: 168000,
-        addonsJson: JSON.stringify({ decoration: 25000, lighting: 12000 }),
+        addonsJson: ({ decoration: 25000, lighting: 12000 }),
         discountAmount: 5000,
         vatAmount: 10000,
         totalRentPayable: 210000,
@@ -348,14 +343,14 @@ async function main() {
       where: {
         hallId_eventDate_slotUnit: {
           hallId: grandCrystal.id,
-          eventDate: dateToday,
+          eventDate: new Date(dateToday),
           slotUnit: "NIGHT",
         },
       },
       update: {},
       create: {
         hallId: grandCrystal.id,
-        eventDate: dateToday,
+        eventDate: new Date(dateToday),
         slotUnit: "NIGHT",
         bookingId: bk1.id,
       },
@@ -409,8 +404,7 @@ async function main() {
         hallId: royalMezzanine.id,
         customerId: cust2.id,
         referenceCode: "VF-2612-AMN2",
-        trackingToken: makeToken(),
-        eventDate: dateConfirmed,
+        eventDate: new Date(dateConfirmed),
         timeSlot: "DAY",
         eventType: "HOLUD",
         guestCount: 280,
@@ -418,7 +412,7 @@ async function main() {
         source: "PHONE",
         holdExpiresAt: new Date(Date.now() + 36 * 60 * 60 * 1000),
         rentAmount: 74750,
-        addonsJson: JSON.stringify({ decoration: 15000 }),
+        addonsJson: ({ decoration: 15000 }),
         discountAmount: 0,
         vatAmount: 4488,
         totalRentPayable: 94238,
@@ -430,14 +424,14 @@ async function main() {
       where: {
         hallId_eventDate_slotUnit: {
           hallId: royalMezzanine.id,
-          eventDate: dateConfirmed,
+          eventDate: new Date(dateConfirmed),
           slotUnit: "DAY",
         },
       },
       update: {},
       create: {
         hallId: royalMezzanine.id,
-        eventDate: dateConfirmed,
+        eventDate: new Date(dateConfirmed),
         slotUnit: "DAY",
         bookingId: bk2.id,
       },
@@ -453,15 +447,14 @@ async function main() {
         hallId: grandCrystal.id,
         customerId: cust3.id,
         referenceCode: "VF-2612-AMN3",
-        trackingToken: makeToken(),
-        eventDate: datePartial,
+        eventDate: new Date(datePartial),
         timeSlot: "FULL_DAY",
         eventType: "SEMINAR",
         guestCount: 900,
         status: "CONFIRMED",
         source: "WALK_IN",
         rentAmount: 252000,
-        addonsJson: JSON.stringify({ extraAcHours: 2 }),
+        addonsJson: ({ extraAcHours: 2 }),
         discountAmount: 10000,
         vatAmount: 12400,
         totalRentPayable: 260400,
@@ -474,14 +467,14 @@ async function main() {
         where: {
           hallId_eventDate_slotUnit: {
             hallId: grandCrystal.id,
-            eventDate: datePartial,
+            eventDate: new Date(datePartial),
             slotUnit: unit,
           },
         },
         update: {},
         create: {
           hallId: grandCrystal.id,
-          eventDate: datePartial,
+          eventDate: new Date(datePartial),
           slotUnit: unit,
           bookingId: bk3.id,
         },
@@ -498,15 +491,14 @@ async function main() {
         hallId: grandCrystal.id,
         customerId: cust2.id,
         referenceCode: "VF-2612-AMN4",
-        trackingToken: makeToken(),
-        eventDate: datePending,
+        eventDate: new Date(datePending),
         timeSlot: "NIGHT",
         eventType: "WEDDING",
         guestCount: 650,
         status: "PENDING",
         source: "PUBLIC_WEB",
         rentAmount: 168000,
-        addonsJson: JSON.stringify({ outsideCatering: 25000 }),
+        addonsJson: ({ outsideCatering: 25000 }),
         discountAmount: 0,
         vatAmount: 9650,
         totalRentPayable: 202650,
@@ -537,7 +529,7 @@ async function main() {
         "দক্ষিণ সুরমায় অবস্থিত প্রশস্ত দুটি ব্যাংকোয়েট হল, উন্মুক্ত লন এবং ২০০টি গাড়ির ভিআইপি পার্কিং সুবিধাসহ আন্তর্জাতিক মানের কনভেনশন সেন্টার।",
       coverImageUrl:
         "https://images.unsplash.com/photo-1505236858219-8359eb29e329?auto=format&fit=crop&w=1600&q=80",
-      galleryJson: JSON.stringify([
+      galleryJson: ([
         "https://images.unsplash.com/photo-1505236858219-8359eb29e329?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1522413452208-996ff3f3e740?auto=format&fit=crop&w=1200&q=80",
@@ -546,7 +538,7 @@ async function main() {
       priceVisibility: "EXACT",
       vatPercent: 0,
       defaultSecurityDeposit: 30000,
-      specialDatesJson: JSON.stringify({
+      specialDatesJson: ({
         [logno1]: "LOGNO",
       }),
       kycTradeLicense: "SYL-SS-2025-11023",
@@ -579,14 +571,14 @@ async function main() {
         name: "Padma Grand Ballroom",
         nameBn: "পদ্মা গ্র্যান্ড বলরুম",
         description: "Flagship pillar-free convention ballroom accommodating up to 1,500 floating guests.",
-        imagesJson: JSON.stringify([
+        imagesJson: ([
           "https://images.unsplash.com/photo-1505236858219-8359eb29e329?auto=format&fit=crop&w=1200&q=80",
         ]),
         capacityDining: 1000,
         capacityWaiting: 1500,
         capacitySeminar: 1200,
         sizeSqFt: 14000,
-        facilitiesJson: JSON.stringify([
+        facilitiesJson: ([
           "Central AC",
           "Generator Backup",
           "Parking (200 cars)",
@@ -624,8 +616,7 @@ async function main() {
         hallId: kushiaraHall.id,
         customerId: kCust.id,
         referenceCode: "VF-2612-KSH1",
-        trackingToken: makeToken(),
-        eventDate: getDateOffset(5),
+        eventDate: new Date(getDateOffset(5)),
         timeSlot: "NIGHT",
         eventType: "WEDDING",
         guestCount: 950,
@@ -642,14 +633,14 @@ async function main() {
       where: {
         hallId_eventDate_slotUnit: {
           hallId: kushiaraHall.id,
-          eventDate: getDateOffset(5),
+          eventDate: new Date(getDateOffset(5)),
           slotUnit: "NIGHT",
         },
       },
       update: {},
       create: {
         hallId: kushiaraHall.id,
-        eventDate: getDateOffset(5),
+        eventDate: new Date(getDateOffset(5)),
         slotUnit: "NIGHT",
         bookingId: kBk.id,
       },
@@ -677,7 +668,7 @@ async function main() {
         "শাহজালাল উপশহরের কেন্দ্রস্থলে অবস্থিত রাজকীয় ডেকোরেশনসমৃদ্ধ পার্টি সেন্টার। বিয়ে, এনগেজমেন্ট ও কর্পোরেট ডিনারের জন্য আদর্শ।",
       coverImageUrl:
         "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1600&q=80",
-      galleryJson: JSON.stringify([
+      galleryJson: ([
         "https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1200&q=80",
       ]),
@@ -714,7 +705,7 @@ async function main() {
         capacityWaiting: 650,
         capacitySeminar: 500,
         sizeSqFt: 6400,
-        facilitiesJson: JSON.stringify([
+        facilitiesJson: ([
           "AC",
           "Generator Backup",
           "Parking (60 cars)",
@@ -779,7 +770,7 @@ async function main() {
         basePriceDay: 55000,
         basePriceNight: 70000,
         basePriceFullDay: 110000,
-        facilitiesJson: JSON.stringify(["AC", "Generator", "Parking"]),
+        facilitiesJson: (["AC", "Generator", "Parking"]),
       },
     });
   }

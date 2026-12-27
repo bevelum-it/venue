@@ -2,9 +2,11 @@
 // Needs db:dev, db:migrate, db:seed and a server on APP_URL (default http://localhost:3000).
 import assert from "node:assert/strict";
 import { SignJWT } from "jose";
+import { createHash } from "node:crypto";
 import { prisma } from "../src/lib/prisma";
 import { visibleTags } from "../src/lib/hall-facts";
 import { matchTotpStep, totpCode } from "../src/lib/totp";
+import { isTrackingToken, trackingToken } from "../src/lib/tracking-token";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
 const run = Date.now().toString();
@@ -93,16 +95,19 @@ async function main() {
     where: { referenceCode: "VF-2612-AMN1" },
     include: { customer: true, payments: true, venue: true },
   });
+  // A link sent before tokens were derived is matched by its stored hash.
+  const old = { id: "x", trackingTokenHash: createHash("sha256").update("old-link").digest("hex") };
+  assert(isTrackingToken(old, "old-link") && !isTrackingToken(old, "other") && !isTrackingToken(old, old.trackingTokenHash));
   const track = "/api/public/track?ref=VF-2612-AMN1";
   const blind = await call(track);
   assert.equal(blind.status, 404);
   assert(!blind.text.includes("3344"));
   assert.equal((await call(`${track}&phone=01700000009`)).status, 404);
   assert.equal((await call(`${track}&phone=01715223344`)).status, 200);
-  assert.equal((await call(`${track}&token=${seeded.trackingToken}`)).status, 200);
+  assert.equal((await call(`${track}&token=${trackingToken(seeded.id)}`)).status, 200);
   const receipt = `/receipt/${seeded.payments[0].receiptNumber}`;
   assert(!(await call(`${receipt}?digits=3344`)).text.includes(seeded.customer.name));
-  assert((await call(`${receipt}?token=${seeded.trackingToken}`)).text.includes(seeded.customer.name));
+  assert((await call(`${receipt}?token=${trackingToken(seeded.id)}`)).text.includes(seeded.customer.name));
   pass("Tracker and receipts open only with the full phone number or secret link");
 
   const page = await call(`/v/${seeded.venue.slug}`);
@@ -184,7 +189,7 @@ async function main() {
   const check = (value: string, cookie = adminCookie) =>
     call("/api/admin/venues", { hallId: hall.id, fact: "parkingCount", value, verified: true }, cookie, "PATCH");
   const checked = async () =>
-    JSON.parse((await prisma.hall.findUniqueOrThrow({ where: { id: hall.id } })).verifiedJson).parkingCount;
+    ((await prisma.hall.findUniqueOrThrow({ where: { id: hall.id } })).verifiedJson as Record<string, string>).parkingCount;
 
   assert.equal((await answer({ lift: "maybe" })).status, 400);
   assert.equal((await answer({ parkingCount: "40", lift: "yes" })).status, 200);
@@ -204,7 +209,7 @@ async function main() {
 
   assert.equal((await answer({ parkingCount: "10" })).status, 200);
   assert.equal(await checked(), undefined);
-  await prisma.hall.update({ where: { id: hall.id }, data: { factsJson: "{}" } });
+  await prisma.hall.update({ where: { id: hall.id }, data: { factsJson: {} } });
   pass("Hall details are verified by admins only, and a changed answer loses its mark");
 
   // --- status changes, money limits and bad input

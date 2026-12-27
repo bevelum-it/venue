@@ -7,6 +7,8 @@ import { formatBdt, getAppUrl, toBanglaDigits } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { dateInDhaka, readBreakdown, todayInDhaka } from "@/lib/pricing";
 
+import { isTrackingToken } from "@/lib/tracking-token";
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "কোটেশন", robots: { index: false } };
 
@@ -24,7 +26,7 @@ export default async function QuotePage({
     where: { referenceCode: ref },
     include: { venue: true, hall: true, customer: { select: { name: true } } },
   });
-  if (!booking || booking.trackingToken !== token || booking.isBlockedDate) notFound();
+  if (!booking || !isTrackingToken(booking, token) || booking.isBlockedDate) notFound();
 
   const validUntil = addDaysTo(dateInDhaka(booking.createdAt), booking.venue.quoteValidDays);
   const waiting = booking.status === "PENDING";

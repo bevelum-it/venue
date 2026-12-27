@@ -5,6 +5,7 @@ import { instalmentSchedule, parseInstalmentPlan, parsePolicy, slotHours } from 
 import { dateInDhaka, readBreakdown } from "@/lib/pricing";
 import { buildWhatsAppUrl, toIntlPhone } from "@/lib/phone";
 import { expireStaleHolds } from "@/lib/booking-engine";
+import { isTrackingToken, trackingToken } from "@/lib/tracking-token";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
     });
 
     // Same answer for a wrong code and a wrong phone, so neither can be guessed separately.
-    if (!booking || (booking.trackingToken !== token && booking.customer.phone !== phone)) {
+    if (!booking || (!isTrackingToken(booking, token) && booking.customer.phone !== phone)) {
       return NextResponse.json(
         { error: "No booking found with that reference and phone number." },
         { status: 404 }
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest) {
       booking: {
         slotHours: slotHours(booking.hall, booking.timeSlot),
         breakdown: pricesShown ? readBreakdown(booking) : null,
-        quoteUrl: pricesShown ? `/quote/${booking.referenceCode}?token=${booking.trackingToken}` : null,
+        quoteUrl: pricesShown ? `/quote/${booking.referenceCode}?token=${trackingToken(booking.id)}` : null,
         policy: parsePolicy(booking.refundPolicyJson),
         cancelReason: booking.cancelReason,
         refundDueAmount: booking.refundDueAmount,
@@ -100,7 +101,7 @@ export async function GET(req: NextRequest) {
           method: p.method,
           transactionRef: p.transactionRef,
           paidAt: p.paidAt,
-          receiptUrl: `/receipt/${p.receiptNumber}?token=${booking.trackingToken}`,
+          receiptUrl: `/receipt/${p.receiptNumber}?token=${trackingToken(booking.id)}`,
         })),
       },
     });

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ImagePlus, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { HallBookingSettings, HallFactsForm, HallSettings, VenueRules, VenueRuleSettings } from "@/components/BookingSettings";
 import { HALL_OPTIONAL_FIELDS, HALL_REQUIRED_FIELDS, HallNumbers } from "@/lib/hall-fields";
-import { formatBdt, safeJsonParse } from "@/lib/phone";
+import { asList, formatBdt } from "@/lib/phone";
 
 interface VenueProfile extends VenueRuleSettings {
   name: string;
@@ -15,18 +15,18 @@ interface VenueProfile extends VenueRuleSettings {
   phone: string;
   whatsapp: string | null;
   coverImageUrl: string | null;
-  galleryJson: string;
+  galleryJson: unknown;
   priceVisibility: string;
   vatPercent: number;
   defaultSecurityDeposit: number;
   operatingHours: string;
-  specialDatesJson: string;
+  specialDatesJson: unknown;
 }
 
 interface HallItem extends HallNumbers, HallSettings {
   nameBn: string | null;
-  facilitiesJson: string;
-  imagesJson: string;
+  facilitiesJson: unknown;
+  imagesJson: unknown;
   isPublic: boolean;
 }
 
@@ -141,8 +141,8 @@ export default function DashboardHallsPage() {
     setUploadingKey("gallery");
     try {
       const url = await uploadImageFile(file);
-      const current = safeJsonParse<string[]>(venue.galleryJson, []);
-      const nextJson = JSON.stringify([...current, url]);
+      const current = asList<string>(venue.galleryJson);
+      const nextJson = [...current, url];
       setVenue({ ...venue, galleryJson: nextJson });
       await fetch("/api/dashboard/venue", {
         method: "PATCH",
@@ -159,8 +159,8 @@ export default function DashboardHallsPage() {
 
   async function removeGalleryPhoto(index: number) {
     if (!venue) return;
-    const current = safeJsonParse<string[]>(venue.galleryJson, []);
-    const nextJson = JSON.stringify(current.filter((_, i) => i !== index));
+    const current = asList<string>(venue.galleryJson);
+    const nextJson = current.filter((_, i) => i !== index);
     setVenue({ ...venue, galleryJson: nextJson });
     await fetch("/api/dashboard/venue", {
       method: "PATCH",
@@ -176,7 +176,7 @@ export default function DashboardHallsPage() {
     setUploadingKey(`hall-${hall.id}`);
     try {
       const url = await uploadImageFile(file);
-      const existingImages = safeJsonParse<string[]>(hall.imagesJson, []);
+      const existingImages = asList<string>(hall.imagesJson);
       const nextImages = [...existingImages, url];
       const res = await fetch("/api/dashboard/halls", {
         method: "PATCH",
@@ -197,7 +197,7 @@ export default function DashboardHallsPage() {
   }
 
   async function removeHallPhoto(hall: HallItem, index: number) {
-    const existingImages = safeJsonParse<string[]>(hall.imagesJson, []);
+    const existingImages = asList<string>(hall.imagesJson);
     const nextImages = existingImages.filter((_, i) => i !== index);
     await fetch("/api/dashboard/halls", {
       method: "PATCH",
@@ -224,9 +224,9 @@ export default function DashboardHallsPage() {
 
   async function addLognoDate() {
     if (!venue || !newLognoDate) return;
-    const map = safeJsonParse<Record<string, string>>(venue.specialDatesJson, {});
+    const map = { ...((venue.specialDatesJson ?? {}) as Record<string, string>) };
     map[newLognoDate] = "LOGNO";
-    const updatedJson = JSON.stringify(map);
+    const updatedJson = map;
     setVenue({ ...venue, specialDatesJson: updatedJson });
     await fetch("/api/dashboard/venue", {
       method: "PATCH",
@@ -296,8 +296,8 @@ export default function DashboardHallsPage() {
 
   if (!venue) return <div className="p-8 text-sm text-slate-500">Loading settings...</div>;
 
-  const specialMap = safeJsonParse<Record<string, string>>(venue.specialDatesJson, {});
-  const gallery = safeJsonParse<string[]>(venue.galleryJson, []);
+  const specialMap = { ...((venue.specialDatesJson ?? {}) as Record<string, string>) };
+  const gallery = asList<string>(venue.galleryJson);
 
   return (
     <div className="space-y-8">
@@ -520,7 +520,7 @@ export default function DashboardHallsPage() {
         <h2 className="text-lg font-bold text-slate-900">Convention Halls ({halls.length})</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {halls.map((h) => {
-            const imgs = safeJsonParse<string[]>(h.imagesJson, []);
+            const imgs = asList<string>(h.imagesJson);
             return (
               <div key={h.id} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex items-start justify-between gap-2">

@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Navbar } from "./Navbar";
 import { DICT, Lang } from "@/lib/i18n";
-import { buildWhatsAppUrl, formatBdt, isAbroad, safeJsonParse, toIntlPhone } from "@/lib/phone";
+import { buildWhatsAppUrl, formatBdt, asList, isAbroad, toIntlPhone } from "@/lib/phone";
 import { calculateBookingEstimate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { describePolicy, parseCharges, parsePolicy, slotHours, SlotTimes } from "@/lib/booking-rules";
 import { PhoneInput } from "./PhoneInput";
@@ -31,14 +31,14 @@ export interface MicrositeHall extends SlotTimes {
   name: string;
   nameBn: string | null;
   description: string | null;
-  imagesJson: string;
+  imagesJson: unknown;
   capacityDining: number;
   capacityWaiting: number;
   capacitySeminar: number;
   sizeSqFt: number;
-  facilitiesJson: string;
-  factsJson: string;
-  verifiedJson: string;
+  facilitiesJson: unknown;
+  factsJson: unknown;
+  verifiedJson: unknown;
   basePriceDay: number;
   basePriceNight: number;
   basePriceFullDay: number;
@@ -49,7 +49,7 @@ export interface MicrositeHall extends SlotTimes {
   acIncludedHours: number;
   acExtraHourRate: number;
   overtimeHourRate: number;
-  chargesJson: string;
+  chargesJson: unknown;
   plateCostEstimate: number | null;
 }
 
@@ -64,7 +64,7 @@ export interface MicrositePackage {
   outsideCateringCharge: number;
   lightingCharge: number;
   decorationCharge: number;
-  inclusionsJson: string;
+  inclusionsJson: unknown;
 }
 
 export interface MicrositeVenue {
@@ -83,14 +83,14 @@ export interface MicrositeVenue {
   description: string;
   descriptionBn: string | null;
   coverImageUrl: string | null;
-  galleryJson: string;
+  galleryJson: unknown;
   operatingHours: string;
   priceVisibility: string;
   vatPercent: number;
   pricesIncludeVat: boolean;
-  refundPolicyJson: string | null;
+  refundPolicyJson: unknown;
   defaultSecurityDeposit: number;
-  specialDatesJson: string;
+  specialDatesJson: unknown;
   halls: MicrositeHall[];
   packages: MicrositePackage[];
 }
@@ -128,7 +128,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const L = (en: string, bn: string) => (lang === "bn" ? bn : en);
 
   const gallery = useMemo(
-    () => safeJsonParse<string[]>(venue.galleryJson, venue.coverImageUrl ? [venue.coverImageUrl] : []),
+    () => asList<string>(venue.galleryJson),
     [venue.galleryJson, venue.coverImageUrl]
   );
 
@@ -429,9 +429,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                 {lang === "bn" ? "হলসমূহ ও ধারণক্ষমতা" : "Halls & Capacities"}
               </h2>
               {venue.halls.map((hall) => {
-                const imgs = safeJsonParse<string[]>(hall.imagesJson, []);
+                const imgs = asList<string>(hall.imagesJson);
                 const facts = parseFacts(hall.factsJson);
-                const facs = visibleTags(safeJsonParse<string[]>(hall.facilitiesJson, []), facts);
+                const facs = visibleTags(asList<string>(hall.facilitiesJson), facts);
                 const dates = parseFacts(hall.verifiedJson);
                 const isSelected = hall.id === selectedHallId;
                 return (
@@ -555,7 +555,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                 </h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {venue.packages.map((pkg) => {
-                    const inc = safeJsonParse<string[]>(pkg.inclusionsJson, []);
+                    const inc = asList<string>(pkg.inclusionsJson);
                     return (
                       <div
                         key={pkg.id}

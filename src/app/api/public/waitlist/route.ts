@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { toIntlPhone } from "@/lib/phone";
-import { isCalendarDate, todayInDhaka } from "@/lib/pricing";
+import { dbDay, isCalendarDate, todayInDhaka } from "@/lib/pricing";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getSlotUnitsForTimeSlot } from "@/lib/slots";
 import { handleApiError } from "@/lib/api-utils";
@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
 
     const hall = await prisma.hall.findFirst({
       where: { id: hallId, isActive: true, isPublic: true, venue: { status: "VERIFIED" } },
-      include: { slotLocks: { where: { eventDate, slotUnit: { in: getSlotUnitsForTimeSlot(timeSlot) } } } },
+      include: { slotLocks: { where: { eventDate: dbDay(eventDate), slotUnit: { in: getSlotUnitsForTimeSlot(timeSlot) } } } },
     });
     if (!hall) return NextResponse.json({ error: "Selected hall not found." }, { status: 404 });
     if (hall.slotLocks.length === 0) {
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Joining again keeps the first place in the queue; after a missed offer it starts at the back.
-    const key = { hallId, eventDate, timeSlot, phone };
+    const key = { hallId, eventDate: dbDay(eventDate), timeSlot, phone };
     const { count } = await prisma.waitlistEntry.updateMany({
       where: { ...key, status: { in: ["EXPIRED", "BOOKED"] } },
       data: { status: "WAITING", offerExpiresAt: null, createdAt: new Date() },

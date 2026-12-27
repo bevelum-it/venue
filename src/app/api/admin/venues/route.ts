@@ -73,7 +73,7 @@ async function checkFact(
   }
   const saved = await prisma.hall.updateMany({
     where: { id: hall.id, updatedAt: hall.updatedAt },
-    data: { verifiedJson: JSON.stringify(dates), verifiedByJson: JSON.stringify(names) },
+    data: { verifiedJson: dates, verifiedByJson: names },
   });
   if (!saved.count) return stale;
 

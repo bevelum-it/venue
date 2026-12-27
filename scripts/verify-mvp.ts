@@ -1,5 +1,6 @@
 import { prisma } from "../src/lib/prisma";
 import { createBookingWithLock, expireStaleHolds } from "../src/lib/booking-engine";
+import { dbDay } from "../src/lib/pricing";
 import { computeBookingLedger } from "../src/lib/ledger";
 
 async function assert(condition: boolean, message: string) {
@@ -73,7 +74,7 @@ async function run() {
     const activeCount = await prisma.booking.count({
       where: {
         hallId: hall.id,
-        eventDate: testDate1,
+        eventDate: dbDay(testDate1),
         status: { in: ["CONFIRMED", "ON_HOLD"] },
       },
     });

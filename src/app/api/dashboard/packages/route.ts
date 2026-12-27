@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
         eventType: String(body.eventType || "WEDDING"),
         slotType: String(body.slotType || "NIGHT"),
         ...amounts,
-        inclusionsJson: JSON.stringify(inclusions),
+        inclusionsJson: inclusions.map(String),
         isPublic: body.isPublic !== false,
       },
     });

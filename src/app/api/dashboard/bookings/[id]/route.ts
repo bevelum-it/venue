@@ -6,6 +6,7 @@ import { updateBookingStatusOrScheduleWithLock } from "@/lib/booking-engine";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { isCalendarDate, isTimeSlot, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { wholeNumber } from "@/lib/hall-fields";
+import { trackingToken } from "@/lib/tracking-token";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function PATCH(
@@ -58,7 +59,7 @@ export async function PATCH(
     });
 
     const appUrl = getAppUrl();
-    const trackingUrl = `${appUrl}/track?ref=${updated.referenceCode}&token=${updated.trackingToken}`;
+    const trackingUrl = `${appUrl}/track?ref=${updated.referenceCode}&token=${trackingToken(updated.id)}`;
     const whatsappCustomerUrl = buildWhatsAppUrl(
       updated.customer.whatsapp || updated.customer.phone,
       `Assalamu Alaikum ${updated.customer.name},\nYour booking ${updated.referenceCode} at ${updated.venue.name} (${updated.hall.name}) on ${updated.eventDate} (${updated.timeSlot}, Bangladesh time) is now: ${updated.status}.\nTrack status & receipts: ${trackingUrl}`

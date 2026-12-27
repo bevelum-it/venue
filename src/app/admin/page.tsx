@@ -25,7 +25,7 @@ interface AdminVenue {
   verifiedBy: string | null;
   tradeLicenceCheckedAt: string | null;
   tradeLicenceCheckedBy: string | null;
-  halls: { id: string; name: string; factsJson: string; verifiedJson: string; verifiedByJson: string }[];
+  halls: { id: string; name: string; factsJson: unknown; verifiedJson: unknown; verifiedByJson: unknown }[];
   kycTinNumber: string | null;
   subscriptionPlan: string;
   subscriptionStatus: string;

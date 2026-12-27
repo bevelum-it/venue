@@ -5,6 +5,7 @@ import { parseCharges, RuleError, slotTimesProblem } from "@/lib/booking-rules";
 import { readHallNumbers, readSentHallNumbers } from "@/lib/hall-fields";
 import { keepUnchanged, parseFacts, readFacts } from "@/lib/hall-facts";
 import { handleApiError } from "@/lib/api-utils";
+import { asList } from "@/lib/phone";
 
 export async function GET() {
   try {
@@ -53,9 +54,9 @@ export async function POST(req: NextRequest) {
         name,
         nameBn: body.nameBn ? String(body.nameBn).trim() : null,
         description: body.description ? String(body.description).trim() : null,
-        imagesJson: JSON.stringify(images),
-        facilitiesJson: JSON.stringify(facilities),
-        factsJson: JSON.stringify(readFacts(body.facts)),
+        imagesJson: images.map(String),
+        facilitiesJson: facilities.map(String),
+        factsJson: readFacts(body.facts),
         ...hallNumbers.values,
         isPublic: body.isPublic !== false,
       },
@@ -104,9 +105,9 @@ export async function PATCH(req: NextRequest) {
       const { verifiedByJson } = await prisma.hall.findUniqueOrThrow({ where: { id }, select: { verifiedByJson: true } });
       const before = parseFacts(existing.factsJson);
       factData = {
-        factsJson: JSON.stringify(facts),
-        verifiedJson: JSON.stringify(keepUnchanged(parseFacts(existing.verifiedJson), before, facts)),
-        verifiedByJson: JSON.stringify(keepUnchanged(parseFacts(verifiedByJson), before, facts)),
+        factsJson: facts,
+        verifiedJson: keepUnchanged(parseFacts(existing.verifiedJson), before, facts),
+        verifiedByJson: keepUnchanged(parseFacts(verifiedByJson), before, facts),
       };
     }
 
@@ -120,7 +121,7 @@ export async function PATCH(req: NextRequest) {
           body.holdHours !== undefined
             ? Math.max(1, Math.min(720, Math.round(Number(body.holdHours)) || 48))
             : undefined,
-        chargesJson: body.chargesJson !== undefined ? JSON.stringify(parseCharges(body.chargesJson)) : undefined,
+        chargesJson: body.chargesJson !== undefined ? parseCharges(body.chargesJson) : undefined,
         plateCostEstimate:
           body.plateCostEstimate !== undefined
             ? Math.max(0, Math.round(Number(body.plateCostEstimate)) || 0) || null
@@ -131,25 +132,14 @@ export async function PATCH(req: NextRequest) {
         ...hallNumbers.values,
         facilitiesJson:
           body.facilities !== undefined
-            ? JSON.stringify(
-                Array.isArray(body.facilities)
-                  ? body.facilities
-                  : String(body.facilities)
-                      .split(",")
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-              )
-            : existing.facilitiesJson,
+            ? (Array.isArray(body.facilities) ? body.facilities : String(body.facilities).split(","))
+                .map((s: unknown) => String(s).trim())
+                .filter(Boolean)
+            : undefined,
         imagesJson:
           body.images !== undefined
-            ? JSON.stringify(
-                Array.isArray(body.images)
-                  ? body.images.map((u: unknown) => String(u).trim()).filter(Boolean)
-                  : []
-              )
-            : body.imagesJson !== undefined
-              ? String(body.imagesJson)
-              : existing.imagesJson,
+            ? asList(body.images).map((u) => String(u).trim()).filter(Boolean)
+            : undefined,
         isPublic: body.isPublic !== undefined ? Boolean(body.isPublic) : existing.isPublic,
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : existing.isActive,
       },

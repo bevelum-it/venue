@@ -90,13 +90,9 @@ export function slugify(input: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
+/** A jsonb column that should hold a list. */
+export function asList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
 }
 
 export function getAppUrl(): string {

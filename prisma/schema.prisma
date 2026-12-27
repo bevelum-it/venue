@@ -8,12 +8,42 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum VenueStatus {
+  PENDING_KYC
+  VERIFIED
+  SUSPENDED
+  REJECTED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIAL
+  PAST_DUE
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING
+  ON_HOLD
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  REJECTED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  EXPIRED
+  BOOKED
+}
+
 model Venue {
   id                     String   @id @default(cuid())
   name                   String
   nameBn                 String?
   slug                   String   @unique
-  status                 String   @default("PENDING_KYC") // PENDING_KYC | VERIFIED | SUSPENDED | REJECTED
+  status                 VenueStatus @default(PENDING_KYC)
   city                   String   @default("Sylhet")
   area                   String
   address                String
@@ -24,16 +54,16 @@ model Venue {
   descriptionBn          String?
   logoUrl                String?
   coverImageUrl          String?
-  galleryJson            String   @default("[]")
+  galleryJson            Json   @default("[]")
   operatingHours         String   @default("09:00 AM - 11:30 PM")
   priceVisibility        String   @default("EXACT") // EXACT | STARTING_FROM | QUOTE_ON_REQUEST
   vatPercent             Float    @default(0)
   defaultSecurityDeposit Int      @default(20000)
   pricesIncludeVat       Boolean  @default(false)
-  refundPolicyJson       String? // RefundPolicy; null until the hall writes its rules
-  instalmentPlanJson     String   @default("[]") // InstalmentRule[]
+  refundPolicyJson       Json? // RefundPolicy; null until the hall writes its rules
+  instalmentPlanJson     Json   @default("[]") // InstalmentRule[]
   quoteValidDays         Int      @default(7)
-  specialDatesJson       String   @default("{}") // maps "YYYY-MM-DD" -> "LOGNO" | "PEAK" | "OFF_SEASON"
+  specialDatesJson       Json   @default("{}") // maps "YYYY-MM-DD" -> "LOGNO" | "PEAK" | "OFF_SEASON"
   kycTradeLicense        String?
   verifiedAt             DateTime? // when an admin verified the venue
   verifiedBy             String? // shown to admins only
@@ -42,7 +72,7 @@ model Venue {
   kycTinNumber           String?
   kycNotes               String?
   subscriptionPlan       String   @default("PILOT") // PILOT | GROWTH | ENTERPRISE
-  subscriptionStatus     String   @default("ACTIVE") // ACTIVE | TRIAL | PAST_DUE | CANCELLED
+  subscriptionStatus     SubscriptionStatus @default(ACTIVE)
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
@@ -84,15 +114,15 @@ model Hall {
   name                       String
   nameBn                     String?
   description                String?
-  imagesJson                 String   @default("[]")
+  imagesJson                 Json   @default("[]")
   capacityDining             Int
   capacityWaiting            Int
   capacitySeminar            Int
   sizeSqFt                   Int      @default(4000)
-  facilitiesJson             String   @default("[]")
-  factsJson                  String   @default("{}") // answers to HALL_FACTS
-  verifiedJson               String   @default("{}") // fact -> when an admin checked it
-  verifiedByJson             String   @default("{}") // fact -> who; shown to admins only
+  facilitiesJson             Json   @default("[]")
+  factsJson                  Json   @default("{}") // answers to HALL_FACTS
+  verifiedJson               Json   @default("{}") // fact -> when an admin checked it
+  verifiedByJson             Json   @default("{}") // fact -> who; shown to admins only
   basePriceDay               Int
   basePriceNight             Int
   basePriceFullDay           Int
@@ -109,7 +139,7 @@ model Hall {
   nightEnd                   String   @default("23:30")
   cleaningGapMinutes         Int      @default(120)
   holdHours                  Int      @default(48)
-  chargesJson                String   @default("[]") // HallCharge[]
+  chargesJson                Json   @default("[]") // HallCharge[]
   plateCostEstimate          Int? // food cost per guest, information only
   isPublic                   Boolean  @default(true)
   isActive                   Boolean  @default(true)
@@ -138,7 +168,7 @@ model EventPackage {
   outsideCateringCharge Int      @default(0)
   lightingCharge        Int      @default(0)
   decorationCharge      Int      @default(0)
-  inclusionsJson        String   @default("[]")
+  inclusionsJson        Json   @default("[]")
   isPublic              Boolean  @default(true)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
@@ -178,19 +208,19 @@ model Booking {
   packageId               String?
   package                 EventPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
   referenceCode           String        @unique
-  trackingToken           String        @unique
-  eventDate               String // "YYYY-MM-DD"
+  trackingTokenHash       String? // sha256 of a link sent before tokens were derived from the id
+  eventDate               DateTime @db.Date
   timeSlot                String // DAY | NIGHT | FULL_DAY | CUSTOM
   customStartTime         String?
   customEndTime           String?
   eventType               String // WEDDING | HOLUD | RECEPTION | CORPORATE | SEMINAR | BIRTHDAY | MAINTENANCE_BLOCK
   guestCount              Int           @default(300)
-  status                  String        @default("PENDING") // PENDING | ON_HOLD | CONFIRMED | COMPLETED | CANCELLED | REJECTED
+  status                  BookingStatus @default(PENDING)
   isBlockedDate           Boolean       @default(false)
   source                  String        @default("PUBLIC_WEB") // PUBLIC_WEB | WALK_IN | PHONE | ADMIN_BLOCK
   holdExpiresAt           DateTime?
   rentAmount              Int
-  addonsJson              String        @default("{}")
+  addonsJson              Json        @default("{}")
   discountAmount          Int           @default(0)
   vatAmount               Int           @default(0)
   totalRentPayable        Int
@@ -199,10 +229,10 @@ model Booking {
   representativeName      String? // person in Bangladesh for a customer who books from abroad
   representativePhone     String?
   videoCallRequested      Boolean       @default(false)
-  priceBreakdownJson      String? // PriceBreakdown shown on quote, tracker and receipt
-  refundPolicyJson        String? // the hall's rules as they were when booked
+  priceBreakdownJson      Json? // PriceBreakdown shown on quote, tracker and receipt
+  refundPolicyJson        Json? // the hall's rules as they were when booked
   policyAcceptedAt        DateTime?
-  instalmentPlanJson      String        @default("[]") // copy of the hall's plan when booked
+  instalmentPlanJson      Json        @default("[]") // copy of the hall's plan when booked
   cancelReason            String? // CUSTOMER | VENUE | DISASTER
   refundDueAmount         Int? // rent to give back; null when no rules were agreed
   createdAt               DateTime      @default(now())
@@ -222,7 +252,7 @@ model HallSlotLock {
   id        String  @id @default(cuid())
   hallId    String
   hall      Hall    @relation(fields: [hallId], references: [id], onDelete: Cascade)
-  eventDate String // "YYYY-MM-DD"
+  eventDate DateTime @db.Date
   slotUnit  String // DAY | NIGHT
   bookingId String
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
@@ -260,11 +290,11 @@ model WaitlistEntry {
   venue          Venue     @relation(fields: [venueId], references: [id], onDelete: Cascade)
   hallId         String
   hall           Hall      @relation(fields: [hallId], references: [id], onDelete: Cascade)
-  eventDate      String // "YYYY-MM-DD"
+  eventDate      DateTime @db.Date
   timeSlot       String // DAY | NIGHT | FULL_DAY
   name           String
   phone          String
-  status         String    @default("WAITING") // WAITING | OFFERED | EXPIRED | BOOKED
+  status         WaitlistStatus @default(WAITING)
   offerExpiresAt DateTime?
   createdAt      DateTime  @default(now())
 

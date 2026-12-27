@@ -1,4 +1,3 @@
-import { safeJsonParse } from "./phone";
 import { parseCharges } from "./booking-rules";
 
 export type TimeSlotType = "DAY" | "NIGHT" | "FULL_DAY" | "CUSTOM";
@@ -17,14 +16,14 @@ export interface PricingHall {
   acIncludedHours: number;
   acExtraHourRate: number;
   overtimeHourRate: number;
-  chargesJson: string;
+  chargesJson: unknown;
 }
 
 export interface PricingVenue {
   vatPercent: number;
   pricesIncludeVat: boolean;
   defaultSecurityDeposit: number;
-  specialDatesJson: string;
+  specialDatesJson: unknown;
 }
 
 export interface PricingPackage {
@@ -35,7 +34,7 @@ export interface PricingPackage {
   decorationCharge?: number;
 }
 
-export interface PricingAddons {
+export type PricingAddons = {
   outsideCatering?: number;
   lighting?: number;
   decoration?: number;
@@ -43,22 +42,22 @@ export interface PricingAddons {
   overtimeHours?: number;
   discountAmount?: number;
   optionalChargeIds?: string[];
-}
+};
 
-export interface PriceLine {
+export type PriceLine = {
   label: string;
   labelBn: string;
   amount: number;
-}
+};
 
 /** Saved with the booking, so the quote, booking and receipt always show the same lines. */
-export interface PriceBreakdown {
+export type PriceBreakdown = {
   lines: PriceLine[];
   vatPercent: number;
   vatAmount: number;
   vatIncluded: boolean;
   total: number;
-}
+};
 
 export interface DateTierInfo {
   tag: SpecialDateTag | "WEEKEND" | "REGULAR";
@@ -107,6 +106,9 @@ export function dateTimeInDhaka(at: Date | string): string {
 }
 
 /** True only for real calendar dates written as YYYY-MM-DD (rejects 2027-02-31). */
+/** A "YYYY-MM-DD" day as Prisma wants it for a date column. */
+export const dbDay = (day: string) => new Date(`${day}T00:00:00Z`);
+
 export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
@@ -124,9 +126,9 @@ export function getDateTierInfo(
     | "lognoSurchargePercent"
     | "offSeasonDiscountPercent"
   >,
-  specialDatesJson: string
+  specialDatesJson: unknown
 ): DateTierInfo {
-  const specialMap = safeJsonParse<Record<string, SpecialDateTag>>(specialDatesJson, {});
+  const specialMap = (specialDatesJson ?? {}) as Record<string, SpecialDateTag>;
   const explicit = specialMap[eventDate];
 
   const [y, m, d] = eventDate.split("-").map(Number);
@@ -327,11 +329,11 @@ export function withAgreedTotal(b: PriceBreakdown, total: number): PriceBreakdow
 
 /** Bookings made before breakdowns were saved get a single line that still adds up. */
 export function readBreakdown(booking: {
-  priceBreakdownJson: string | null;
+  priceBreakdownJson: unknown;
   totalRentPayable: number;
   vatAmount: number;
 }): PriceBreakdown {
-  const saved = safeJsonParse<PriceBreakdown | null>(booking.priceBreakdownJson, null);
+  const saved = booking.priceBreakdownJson as PriceBreakdown | null;
   return (
     saved ?? {
       lines: [

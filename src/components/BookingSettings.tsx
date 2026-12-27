@@ -56,9 +56,9 @@ export interface HallSettings extends SlotTimes {
   name: string;
   holdHours: number;
   plateCostEstimate: number | null;
-  chargesJson: string;
-  factsJson: string;
-  verifiedJson: string;
+  chargesJson: unknown;
+  factsJson: unknown;
+  verifiedJson: unknown;
 }
 
 export function HallFactsForm({ hall }: { hall: HallSettings }) {
@@ -137,7 +137,7 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
           save({
             id, dayStart, dayEnd, nightStart, nightEnd, cleaningGapMinutes, holdHours,
             plateCostEstimate: form.plateCostEstimate ?? 0,
-            chargesJson: JSON.stringify(charges),
+            chargesJson: charges,
           });
         }}
       >
@@ -257,8 +257,8 @@ export function HallBookingSettings({ hall }: { hall: HallSettings }) {
 export interface VenueRuleSettings {
   pricesIncludeVat: boolean;
   quoteValidDays: number;
-  refundPolicyJson: string | null;
-  instalmentPlanJson: string;
+  refundPolicyJson: unknown;
+  instalmentPlanJson: unknown;
 }
 
 const BLANK_POLICY: RefundPolicy = {
@@ -319,8 +319,8 @@ export function VenueRules({ venue }: { venue: VenueRuleSettings }) {
         save({
           pricesIncludeVat: vatIncluded,
           quoteValidDays: quoteDays,
-          refundPolicyJson: policy && JSON.stringify(policy),
-          instalmentPlanJson: JSON.stringify(plan),
+          refundPolicyJson: policy,
+          instalmentPlanJson: plan,
         });
       }}
     >

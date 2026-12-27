@@ -16,12 +16,8 @@ export const HALL_FACTS = [
 
 export type Facts = Record<string, string>;
 
-export function parseFacts(json: string | null | undefined): Facts {
-  try {
-    return JSON.parse(json || "{}");
-  } catch {
-    return {};
-  }
+export function parseFacts(json: unknown): Facts {
+  return (json ?? {}) as Facts;
 }
 
 /** Keeps only known facts that were filled in. */

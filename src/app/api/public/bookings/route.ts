@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { buildWhatsAppUrl, getAppUrl, isAbroad, toIntlPhone } from "@/lib/phone";
 import { calculateBookingEstimate, isCalendarDate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { createBookingWithLock } from "@/lib/booking-engine";
+import { trackingToken } from "@/lib/tracking-token";
 import { hallMaxGuests } from "@/lib/booking-rules";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { MAX_INT, wholeNumber } from "@/lib/hall-fields";
@@ -158,15 +159,15 @@ export async function POST(req: NextRequest) {
       status: "PENDING",
       source: "PUBLIC_WEB",
       rentAmount: estimate.adjustedBaseRent,
-      addonsJson: JSON.stringify(addons),
+      addonsJson: addons,
       discountAmount: estimate.discountAmount,
       vatAmount: estimate.vatAmount,
       totalRentPayable: estimate.totalRentPayable,
       securityDepositRequired: estimate.securityDepositRequired,
-      priceBreakdownJson: JSON.stringify(estimate.breakdown),
-      refundPolicyJson: venue.refundPolicyJson,
+      priceBreakdownJson: estimate.breakdown,
+      refundPolicyJson: venue.refundPolicyJson ?? undefined,
       policyAcceptedAt: venue.refundPolicyJson ? new Date() : null,
-      instalmentPlanJson: venue.instalmentPlanJson,
+      instalmentPlanJson: venue.instalmentPlanJson ?? undefined,
       representativeName,
       representativePhone,
       videoCallRequested,
@@ -207,12 +208,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         referenceCode: booking.referenceCode,
-        trackingUrl: `/track?ref=${booking.referenceCode}&token=${booking.trackingToken}`,
+        trackingUrl: `/track?ref=${booking.referenceCode}&token=${trackingToken(booking.id)}`,
         whatsappVenueUrl,
         quoteUrl:
           venue.priceVisibility === "QUOTE_ON_REQUEST"
             ? null
-            : `/quote/${booking.referenceCode}?token=${booking.trackingToken}`,
+            : `/quote/${booking.referenceCode}?token=${trackingToken(booking.id)}`,
         summary: {
           venueName: venue.name,
           hallName: hall.name,

@@ -1,5 +1,4 @@
 // Hall and venue booking rules. Pure functions, shared by the server and the browser.
-import { safeJsonParse } from "./phone";
 
 export class RuleError extends Error {}
 
@@ -54,15 +53,15 @@ export function slotHours(t: SlotTimes, slot: string): string {
 
 // --- Hall charges (generator, chairs, cleaning...) ---
 
-export interface HallCharge {
+export type HallCharge = {
   id: string;
   label: string;
   amount: number;
   optional: boolean;
-}
+};
 
-export function parseCharges(raw: string | null | undefined): HallCharge[] {
-  const list = safeJsonParse<HallCharge[]>(raw, []);
+export function parseCharges(raw: unknown): HallCharge[] {
+  const list = (raw ?? []) as HallCharge[];
   if (!Array.isArray(list) || list.length > 20) throw new RuleError("A hall can have up to 20 charges.");
   return list.map((c, i) => {
     const label = String(c?.label ?? "").trim().slice(0, 60);
@@ -78,17 +77,17 @@ export function parseCharges(raw: string | null | undefined): HallCharge[] {
 export const CANCEL_REASONS = ["CUSTOMER", "VENUE", "DISASTER"] as const;
 export type CancelReason = (typeof CANCEL_REASONS)[number];
 
-export interface RefundPolicy {
+export type RefundPolicy = {
   tiers: { daysBefore: number; percent: number }[]; // most days first
   venueCancelPercent: number;
   disasterPercent: number;
   freeDisasterReschedule: boolean;
-}
+};
 
 /** Null means the hall has not written its rules yet. */
-export function parsePolicy(raw: string | null | undefined): RefundPolicy | null {
+export function parsePolicy(raw: unknown): RefundPolicy | null {
   if (!raw) return null;
-  const p = safeJsonParse<RefundPolicy | null>(raw, null);
+  const p = raw as RefundPolicy;
   const valid =
     p &&
     Array.isArray(p.tiers) &&
@@ -131,13 +130,13 @@ export function describePolicy(policy: RefundPolicy, lang: "en" | "bn"): string[
 
 // --- Instalments ---
 
-export interface InstalmentRule {
+export type InstalmentRule = {
   percent: number;
   daysBefore: number;
-}
+};
 
-export function parseInstalmentPlan(raw: string | null | undefined): InstalmentRule[] {
-  const plan = safeJsonParse<InstalmentRule[]>(raw, []);
+export function parseInstalmentPlan(raw: unknown): InstalmentRule[] {
+  const plan = (raw ?? []) as InstalmentRule[];
   if (!Array.isArray(plan) || plan.length > 12) throw new RuleError("Use up to 12 instalments.");
   if (plan.length === 0) return [];
   if (!plan.every((p) => isWhole(p?.percent, 1, 100) && isWhole(p?.daysBefore, 0, 730))) {

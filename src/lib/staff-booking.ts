@@ -152,13 +152,13 @@ export async function createStaffBooking(
     vatAmount: isBlockedDate ? 0 : breakdown.vatAmount,
     totalRentPayable: isBlockedDate ? 0 : breakdown.total,
     securityDepositRequired: isBlockedDate ? 0 : estimate.securityDepositRequired,
-    addonsJson: JSON.stringify(addons),
+    addonsJson: addons,
     ...(isBlockedDate
       ? {}
       : {
-          priceBreakdownJson: JSON.stringify(breakdown),
-          refundPolicyJson: venue.refundPolicyJson,
-          instalmentPlanJson: venue.instalmentPlanJson,
+          priceBreakdownJson: breakdown,
+          refundPolicyJson: venue.refundPolicyJson ?? undefined,
+          instalmentPlanJson: venue.instalmentPlanJson ?? undefined,
         }),
     advance: advanceAmount
       ? { amount: advanceAmount, method: advanceMethod, recordedByName: session.name }
