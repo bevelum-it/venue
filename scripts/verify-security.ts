@@ -153,7 +153,7 @@ async function main() {
   }
   assert.equal((await call("/api/auth/register-venue", signup)).status, 400);
   assert.equal(await prisma.user.count({ where: { phone: phoneC } }), 0);
-  const registered = await call("/api/auth/register-venue", { ...signup, ...numbers });
+  const registered = await call("/api/auth/register-venue", { ...signup, ...numbers, acceptTerms: true });
   assert.equal(registered.status, 201, registered.text);
   const newVenue = await prisma.venue.findUniqueOrThrow({ where: { id: registered.json.venue.id }, include: { halls: true } });
   const [newHall] = newVenue.halls;
@@ -263,6 +263,13 @@ async function main() {
   assert.equal((await handle(owner)).status, 403);
   assert.equal((await handle(adminCookie)).status, 200);
   await prisma.dataRequest.delete({ where: { id: open.id } });
+  const taken = { hallId: halls[0].id, eventDate: "2027-09-23", timeSlot: "NIGHT", customerName: "Waiting", customerPhone: phoneC };
+  assert.equal((await call("/api/dashboard/bookings", { ...good, ...taken, status: "CONFIRMED" }, owner)).status, 201);
+  assert.equal((await call("/api/public/waitlist", taken)).status, 400);
+  assert.equal((await call("/api/public/waitlist", { ...taken, acceptTerms: true })).status, 201);
+  const queued = await prisma.waitlistEntry.findFirstOrThrow({ where: { hallId: halls[0].id, name: "Waiting" }, orderBy: { createdAt: "desc" } });
+  assert(queued.consentAt && queued.consentVersion === POLICY_VERSION);
+  await prisma.waitlistEntry.delete({ where: { id: queued.id } });
   pass("Legal pages are live, consent is saved with a booking, and only an admin handles deletion requests");
   console.log("\nALL SECURITY CHECKS PASSED");
 }

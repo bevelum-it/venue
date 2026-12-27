@@ -267,6 +267,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
             timeSlot,
             customerName,
             customerPhone,
+            acceptTerms,
           }),
         });
         const data = await res.json();

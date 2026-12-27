@@ -206,7 +206,7 @@ async function main() {
     })
   ).json.booking;
   const join = (n: number, eventDate = date(1)) =>
-    call("/api/public/waitlist", { hallId, eventDate, timeSlot: "NIGHT", customerName: `Waiting ${n}`, customerPhone: phone(n) }, "POST", "");
+    call("/api/public/waitlist", { acceptTerms: true, hallId, eventDate, timeSlot: "NIGHT", customerName: `Waiting ${n}`, customerPhone: phone(n) }, "POST", "");
   assert.equal((await join(3)).status, 201);
   assert.equal((await join(3)).status, 201);
   assert.equal((await join(4)).status, 201);
@@ -301,7 +301,7 @@ async function main() {
     call(`/api/public/track?ref=${fromUk.json.referenceCode}&phone=${encodeURIComponent(typed)}`, undefined, "GET", "");
   assert.equal((await byPhone(ukPhone)).status, 200);
   assert.equal((await byPhone(phone(1))).status, 404);
-  const waiting = await call("/api/public/waitlist", {
+  const waiting = await call("/api/public/waitlist", { acceptTerms: true,
     hallId, eventDate: date(2), timeSlot: "DAY", customerName: "London Family", customerPhone: ukPhone,
   }, "POST", "");
   assert.equal(waiting.status, 201, waiting.text);

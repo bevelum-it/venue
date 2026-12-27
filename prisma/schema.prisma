@@ -298,6 +298,8 @@ model WaitlistEntry {
   phone          String
   status         WaitlistStatus @default(WAITING)
   offerExpiresAt DateTime?
+  consentAt      DateTime? // agreed to the terms and privacy policy
+  consentVersion String?
   createdAt      DateTime  @default(now())
 
   @@unique([hallId, eventDate, timeSlot, phone])

@@ -22,6 +22,7 @@ export default function RegisterVenuePage() {
     kycTinNumber: "",
   });
   const [loading, setLoading] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState("");
 
   function update(key: string, val: string) {
@@ -36,7 +37,7 @@ export default function RegisterVenuePage() {
       const res = await fetch("/api/auth/register-venue", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, acceptTerms }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -193,10 +194,13 @@ export default function RegisterVenuePage() {
               </div>
             )}
 
-            <p className="text-xs text-slate-600">
-              By registering you agree to the <a className="underline" href="/legal/terms" target="_blank">terms</a> and{" "}
-              <a className="underline" href="/legal/privacy" target="_blank">privacy policy</a>.
-            </p>
+            <label className="flex items-start gap-2 text-xs text-slate-700">
+              <input type="checkbox" required checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />
+              <span>
+                I agree to the <a className="underline" href="/legal/terms" target="_blank">terms</a> and{" "}
+                <a className="underline" href="/legal/privacy" target="_blank">privacy policy</a>.
+              </span>
+            </label>
 
             <button
               type="submit"
