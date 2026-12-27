@@ -53,16 +53,16 @@ export default function RegisterVenuePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-10">
+    <div className="stitched min-h-screen px-4 py-10">
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 text-slate-900">
+          <Link href="/" className="flex items-center gap-2 text-white">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-700 text-white">
               <Building2 className="h-5 w-5" />
             </div>
             <span className="text-xl font-bold">VenueFlow</span>
           </Link>
-          <Link href="/login" className="text-sm font-semibold text-brand-700 hover:underline">
+          <Link href="/login" className="text-sm font-semibold text-gold-200 hover:underline">
             Already registered? Login
           </Link>
         </div>

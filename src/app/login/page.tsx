@@ -43,7 +43,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 px-4 py-12">
+    <div className="stitched flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 px-4 py-12">
       <Link href="/" className="mb-8 flex items-center gap-2.5 text-white">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 shadow">
           <Building2 className="h-5 w-5" />

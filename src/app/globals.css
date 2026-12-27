@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,7 +9,136 @@
   }
 }
 
+/* Theme: cream paper, slow-turning motifs and floating lamps, all behind the page. Art is in public/theme. */
+html {
+  background: #f6ead6 url("/theme/paper.svg");
+}
+body,
+.min-h-screen.bg-slate-50,
+.min-h-screen.bg-slate-100 {
+  background: transparent;
+}
+h1,
+h2,
+h3 {
+  font-family: "Cormorant Garamond", "Hind Siliguri", serif;
+}
+
+html::before,
+html::after,
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  background: center / cover no-repeat;
+}
+/* Tilted in 3D, so the motifs turn like plates lying on a table. */
+html::before,
+html::after {
+  width: 36rem;
+  height: 36rem;
+  background-image: url("/theme/medallion.svg");
+  animation: turn 90s linear infinite;
+}
+html::before {
+  top: 4rem;
+  left: -12rem;
+  opacity: 0.32;
+}
+html::after {
+  right: -10rem;
+  bottom: -8rem;
+  opacity: 0.28;
+  animation-direction: reverse;
+}
+body::before,
+body::after {
+  inset: -2rem 0;
+  background-image: url("/theme/lamp.svg"), url("/theme/lamp.svg"), url("/theme/lamp.svg");
+  background-repeat: no-repeat;
+  background-size: 6.5rem, 7.5rem, 5rem;
+  background-position: left 1% top 34%, right 1% top 62%, left 4% bottom 6%;
+  animation: float 7s ease-in-out infinite alternate;
+}
+body::after {
+  background-size: 3.5rem, 3rem, 2.75rem;
+  background-position: right 3% top 15%, left 2% top 68%, right 2% bottom 8%;
+  opacity: 0.75;
+  animation-duration: 11s;
+  animation-direction: alternate-reverse;
+}
+@keyframes turn {
+  from {
+    transform: perspective(900px) rotateX(42deg) rotateZ(0deg);
+  }
+  to {
+    transform: perspective(900px) rotateX(42deg) rotateZ(360deg);
+  }
+}
+@keyframes float {
+  from {
+    transform: translate3d(0, -0.9rem, 0);
+  }
+  to {
+    transform: translate3d(0, 0.9rem, 0);
+  }
+}
+/* Phones: keep the lamps out from behind the text. */
+@media (max-width: 767px) {
+  body::before,
+  body::after {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html::before,
+  html::after,
+  body::before,
+  body::after {
+    animation: none;
+  }
+}
+
+header.sticky::after,
+footer::before {
+  content: "";
+  display: block;
+  height: 14px;
+  background: url("/theme/band.svg") repeat-x;
+}
+header.sticky::after {
+  position: absolute;
+  inset: 100% 0 auto;
+}
+footer.bg-slate-900 {
+  background: #21443f;
+  color: #e5d5ba;
+  padding-top: 0;
+}
+footer::before {
+  margin-bottom: 2rem;
+}
+
+/* Sign-in and sign-up: stitched teal cloth behind the form. */
+.stitched {
+  background:
+    url("/theme/stitch.svg") left 0 bottom 1.25rem repeat-x,
+    url("/theme/stitch.svg") left 0 top 0.5rem repeat-x,
+    url("/theme/lattice.svg"),
+    linear-gradient(100deg, #2e3f3c, #3a4438 30%, #263c3f 65%, #2a3a3f);
+}
+
 @media print {
+  html,
+  html::before,
+  html::after,
+  body::before,
+  body::after {
+    background: none !important;
+    content: none;
+  }
   body {
     background: #ffffff !important;
   }
