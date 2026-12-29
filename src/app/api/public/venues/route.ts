@@ -1,7 +1,8 @@
 import { parseFacts, visibleTags } from "@/lib/hall-facts";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { safeJsonParse } from "@/lib/phone";
+import { asList } from "@/lib/phone";
+import { dbDay, isCalendarDate } from "@/lib/pricing";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -13,7 +14,8 @@ export async function GET(req: NextRequest) {
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const area = (searchParams.get("area") || "").trim().toLowerCase();
     const minCapacity = Number(searchParams.get("capacity") || "0") || 0;
-    const date = (searchParams.get("date") || "").trim();
+    const sentDate = (searchParams.get("date") || "").trim();
+    const date = isCalendarDate(sentDate) ? sentDate : "";
 
     // STRICTLY VERIFIED venues only — zero leakage of PENDING_KYC or SUSPENDED venues
     const venues = await prisma.venue.findMany({
@@ -26,7 +28,7 @@ export async function GET(req: NextRequest) {
           include: {
             slotLocks: date
               ? {
-                  where: { eventDate: date },
+                  where: { eventDate: dbDay(date) },
                   select: { slotUnit: true },
                 }
               : false,
@@ -74,7 +76,7 @@ export async function GET(req: NextRequest) {
           v.halls.length > 0 ? Math.max(...v.halls.map((h) => h.capacityWaiting)) : 0;
         const allFacilities = Array.from(
           new Set(
-            v.halls.flatMap((h) => visibleTags(safeJsonParse<string[]>(h.facilitiesJson, []), parseFacts(h.factsJson)))
+            v.halls.flatMap((h) => visibleTags(asList<string>(h.facilitiesJson), parseFacts(h.factsJson)))
           )
         ).slice(0, 6);
 

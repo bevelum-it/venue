@@ -2,24 +2,24 @@ import { RuleError } from "./booking-rules";
 
 // Shared by the owner forms and the API, so a new hall field is added in one place.
 export const HALL_REQUIRED_FIELDS = [
-  { key: "capacityDining", label: "Dining capacity (seated)" },
-  { key: "capacityWaiting", label: "Waiting capacity" },
-  { key: "capacitySeminar", label: "Seminar capacity" },
-  { key: "basePriceDay", label: "Day rent (BDT)" },
-  { key: "basePriceNight", label: "Night rent (BDT)" },
-  { key: "basePriceFullDay", label: "Full-day rent (BDT)" },
+  { key: "capacityDining", label: "Dining capacity (seated)", labelBn: "ডাইনিং ধারণক্ষমতা (বসে)" },
+  { key: "capacityWaiting", label: "Waiting capacity", labelBn: "ওয়েটিং ধারণক্ষমতা" },
+  { key: "capacitySeminar", label: "Seminar capacity", labelBn: "সেমিনার ধারণক্ষমতা" },
+  { key: "basePriceDay", label: "Day rent (BDT)", labelBn: "দিনের ভাড়া (টাকা)" },
+  { key: "basePriceNight", label: "Night rent (BDT)", labelBn: "রাতের ভাড়া (টাকা)" },
+  { key: "basePriceFullDay", label: "Full-day rent (BDT)", labelBn: "সারাদিনের ভাড়া (টাকা)" },
 ] as const;
 
 /** Left blank, these are saved as 0: no surcharge, no extra rate, size not shown. */
 export const HALL_OPTIONAL_FIELDS = [
-  { key: "weekendSurchargePercent", label: "Weekend surcharge (%)" },
-  { key: "peakSeasonSurchargePercent", label: "Peak season surcharge (%)" },
-  { key: "lognoSurchargePercent", label: "Logno date surcharge (%)" },
-  { key: "offSeasonDiscountPercent", label: "Off-season discount (%)" },
-  { key: "acIncludedHours", label: "AC hours included" },
-  { key: "acExtraHourRate", label: "Extra AC rate (BDT/hour)" },
-  { key: "overtimeHourRate", label: "Overtime rate (BDT/hour)" },
-  { key: "sizeSqFt", label: "Size (sq ft)" },
+  { key: "weekendSurchargePercent", label: "Weekend surcharge (%)", labelBn: "সাপ্তাহিক ছুটির বাড়তি (%)" },
+  { key: "peakSeasonSurchargePercent", label: "Peak season surcharge (%)", labelBn: "পিক মৌসুমের বাড়তি (%)" },
+  { key: "lognoSurchargePercent", label: "Logno date surcharge (%)", labelBn: "লগ্ন তারিখের বাড়তি (%)" },
+  { key: "offSeasonDiscountPercent", label: "Off-season discount (%)", labelBn: "অফ-সিজন ছাড় (%)" },
+  { key: "acIncludedHours", label: "AC hours included", labelBn: "ভাড়ায় ধরা এসি ঘণ্টা" },
+  { key: "acExtraHourRate", label: "Extra AC rate (BDT/hour)", labelBn: "বাড়তি এসির দাম (টাকা/ঘণ্টা)" },
+  { key: "overtimeHourRate", label: "Overtime rate (BDT/hour)", labelBn: "ওভারটাইমের দাম (টাকা/ঘণ্টা)" },
+  { key: "sizeSqFt", label: "Size (sq ft)", labelBn: "আয়তন (বর্গফুট)" },
 ] as const;
 
 type HallFieldKey =

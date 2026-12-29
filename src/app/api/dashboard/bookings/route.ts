@@ -1,7 +1,10 @@
+import { BookingStatus } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
 import { expireStaleHolds } from "@/lib/booking-engine";
+import { dbDay } from "@/lib/pricing";
+import { trackingToken } from "@/lib/tracking-token";
 import { computeBookingLedger } from "@/lib/ledger";
 import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { getSlotUnitsForTimeSlot } from "@/lib/slots";
@@ -15,7 +18,7 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const hallId = searchParams.get("hallId") || undefined;
-    const status = searchParams.get("status") || undefined;
+    const status = Object.values(BookingStatus).find((s) => s === searchParams.get("status"));
 
     const bookings = await prisma.booking.findMany({
       where: {
@@ -35,7 +38,7 @@ export async function GET(req: NextRequest) {
     const locks = await prisma.hallSlotLock.findMany({
       where: {
         hallId: { in: pending.map((b) => b.hallId) },
-        eventDate: { in: pending.map((b) => b.eventDate) },
+        eventDate: { in: pending.map((b) => dbDay(b.eventDate)) },
       },
       select: { hallId: true, eventDate: true, slotUnit: true },
     });
@@ -47,7 +50,7 @@ export async function GET(req: NextRequest) {
       conflict:
         b.status === "PENDING" &&
         getSlotUnitsForTimeSlot(b.timeSlot).some((u) => locked.has(`${b.hallId}|${b.eventDate}|${u}`)),
-      quoteUrl: `${getAppUrl()}/quote/${b.referenceCode}?token=${b.trackingToken}`,
+      quoteUrl: `${getAppUrl()}/quote/${b.referenceCode}?token=${trackingToken(b.id)}`,
       ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments, b.status),
       whatsappUrl: buildWhatsAppUrl(
         b.customer.whatsapp || b.customer.phone,
@@ -64,7 +67,11 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireVenueRole(BOOKING_ROLES);
-    const booking = await createStaffBooking(session, await req.json());
+    const body = await req.json();
+    if (!body.isBlockedDate && body.consent !== true) {
+      return NextResponse.json({ error: "Confirm that the customer agreed to the terms and privacy policy." }, { status: 400 });
+    }
+    const booking = await createStaffBooking(session, body);
     return NextResponse.json({ booking }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

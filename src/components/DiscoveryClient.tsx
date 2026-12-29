@@ -17,7 +17,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { Navbar } from "./Navbar";
-import { DICT, Lang } from "@/lib/i18n";
+import { DICT } from "@/lib/i18n";
+import { useLang } from "@/lib/lang";
+import { photo } from "@/lib/photo";
 import { formatBdt } from "@/lib/phone";
 import { checkedOn } from "@/lib/hall-facts";
 
@@ -47,7 +49,7 @@ export function DiscoveryClient({
 }: {
   initialVenues: PublicVenueSummary[];
 }) {
-  const [lang, setLang] = useState<Lang>("en");
+  const { lang, L } = useLang();
   const t = DICT[lang];
 
   const [venues, setVenues] = useState<PublicVenueSummary[]>(initialVenues);
@@ -84,7 +86,7 @@ export function DiscoveryClient({
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar lang={lang} onToggleLang={() => setLang(lang === "en" ? "bn" : "en")} />
+      <Navbar />
 
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 text-white">
@@ -92,7 +94,7 @@ export function DiscoveryClient({
           className="absolute inset-0 opacity-20"
           style={{
             backgroundImage:
-              "url('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1800&q=60')",
+              "url('https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=50')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
@@ -146,11 +148,11 @@ export function DiscoveryClient({
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white"
                 >
                   <option value="">{t.guestsLabel}</option>
-                  <option value="200">200+ guests</option>
-                  <option value="400">400+ guests</option>
-                  <option value="600">600+ guests</option>
-                  <option value="800">800+ guests</option>
-                  <option value="1000">1000+ guests</option>
+                  <option value="200">{L("200+ guests", "২০০+ অতিথি")}</option>
+                  <option value="400">{L("400+ guests", "৪০০+ অতিথি")}</option>
+                  <option value="600">{L("600+ guests", "৬০০+ অতিথি")}</option>
+                  <option value="800">{L("800+ guests", "৮০০+ অতিথি")}</option>
+                  <option value="1000">{L("1000+ guests", "১০০০+ অতিথি")}</option>
                 </select>
               </div>
               <div className="relative md:col-span-2">
@@ -201,7 +203,7 @@ export function DiscoveryClient({
               {lang === "bn"
                 ? `${venues.length}টি ভেরিফায়েড ভেন্যু পাওয়া গেছে`
                 : `Showing ${venues.length} verified venue${venues.length === 1 ? "" : "s"}`}
-              {date ? ` available on ${date}` : ""}
+              {date ? L(` available on ${date}`, ` · ${date} তারিখে ফাঁকা`) : ""}
             </p>
           </div>
           {(q || area || capacity || date) && (
@@ -236,10 +238,8 @@ export function DiscoveryClient({
               >
                 <div className="relative h-52 w-full overflow-hidden bg-slate-200">
                   <img
-                    src={
-                      v.coverImageUrl ||
-                      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1000&q=80"
-                    }
+                    src={photo(v.coverImageUrl || "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop", 640)}
+                    loading="lazy"
                     alt={v.name}
                     className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                   />
@@ -332,7 +332,7 @@ export function DiscoveryClient({
                       <a
                         href={`tel:${v.phone}`}
                         className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-3 text-slate-600 transition hover:bg-slate-50 hover:text-brand-700"
-                        title={`Call ${v.phone}`}
+                        title={`${L("Call", "কল করুন")} ${v.phone}`}
                       >
                         <Phone className="h-4 w-4" />
                       </a>
@@ -354,10 +354,10 @@ export function DiscoveryClient({
             </div>
             <h3 className="mt-4 text-xl font-bold text-slate-900">{t.forHostsTitle}</h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-600">
-              <li>• Search any convention hall directly by name or area.</li>
-              <li>• Check live Day, Night, and Full Day slot availability.</li>
-              <li>• Estimate wedding, holud, or seminar costs with Logno & weekend rules.</li>
-              <li>• Track booking status and download bilingual PDF receipts with zero signup.</li>
+              <li>• {L("Search any convention hall directly by name or area.", "নাম বা এলাকা দিয়ে যেকোনো কনভেনশন হল খুঁজুন।")}</li>
+              <li>• {L("Check live Day, Night, and Full Day slot availability.", "দিন, রাত ও সারাদিনের ফাঁকা সময় সরাসরি দেখুন।")}</li>
+              <li>• {L("Estimate wedding, holud, or seminar costs with Logno & weekend rules.", "লগ্ন ও সাপ্তাহিক ছুটির হিসাবসহ বিয়ে, হলুদ বা সেমিনারের খরচ জানুন।")}</li>
+              <li>• {L("Track booking status and download bilingual PDF receipts with zero signup.", "অ্যাকাউন্ট ছাড়াই বুকিংয়ের অবস্থা দেখুন ও রসিদ নামান।")}</li>
             </ul>
             <Link
               href="/track"
@@ -373,10 +373,10 @@ export function DiscoveryClient({
             </div>
             <h3 className="mt-4 text-xl font-bold text-slate-900">{t.forOwnersTitle}</h3>
             <ul className="mt-3 space-y-2 text-sm text-slate-700">
-              <li>• Strict tenant-isolated SaaS dashboard for owners, managers, reception & finance.</li>
-              <li>• Automatic Google-indexed venue microsite at <code>/v/your-hall-name</code>.</li>
-              <li>• Database-level conflict protection prevents double bookings 100% of the time.</li>
-              <li>• Separate tracking of venue rent vs refundable security deposits & bKash/Nagad receipts.</li>
+              <li>• {L("A private dashboard for owners, managers, reception and finance.", "মালিক, ম্যানেজার, রিসেপশন ও হিসাব বিভাগের জন্য আলাদা ড্যাশবোর্ড।")}</li>
+              <li>• {L("Your own venue page that Google can find.", "গুগলে পাওয়া যায় এমন আপনার নিজের ভেন্যু পেজ।")}</li>
+              <li>• {L("The same date and time cannot be booked twice.", "একই তারিখ ও সময় দুইবার বুক হয় না।")}</li>
+              <li>• {L("Rent and refundable deposits are kept apart, with bKash/Nagad receipts.", "ভাড়া ও ফেরতযোগ্য জামানতের আলাদা হিসাব, বিকাশ/নগদ রসিদসহ।")}</li>
             </ul>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
@@ -397,9 +397,9 @@ export function DiscoveryClient({
       </section>
 
       <footer className="border-t border-slate-200 bg-slate-900 py-8 text-center text-xs text-slate-400">
-        <p>© {new Date().getFullYear()} VenueFlow — Prepared for Bevelum IT · Sylhet, Bangladesh</p>
+        <p>© {new Date().getFullYear()} VenueFlow — Bevelum IT · {L("Sylhet, Bangladesh", "সিলেট, বাংলাদেশ")}</p>
         <p className="mt-1">
-          Direct payment model: customers pay convention halls directly. VenueFlow does not hold booking deposits.
+          {L("Customers pay convention halls directly. VenueFlow does not hold booking deposits.", "গ্রাহক সরাসরি হলকে টাকা দেন। VenueFlow কোনো অগ্রিম রাখে না।")}
         </p>
       </footer>
     </div>

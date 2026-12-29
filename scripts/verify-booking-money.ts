@@ -12,8 +12,8 @@ import {
   refundPercent,
   slotTimesProblem,
 } from "../src/lib/booking-rules";
-import { toIntlPhone } from "../src/lib/phone";
-import { calculateBookingEstimate, todayInDhaka } from "../src/lib/pricing";
+import { toAsciiDigits, toIntlPhone } from "../src/lib/phone";
+import { calculateBookingEstimate, fromNotebookDate, todayInDhaka } from "../src/lib/pricing";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
 const run = Date.now().toString();
@@ -38,6 +38,12 @@ async function call(path: string, body?: unknown, method = body ? "POST" : "GET"
 }
 
 function pureRules() {
+  assert.equal(toAsciiDigits("০১৭১২-৩৪৫৬৭৮ ৫০০০"), "01712-345678 5000");
+  assert.equal(toIntlPhone("০১৭১২৩৪৫৬৭৮"), "+8801712345678");
+  assert.equal(fromNotebookDate("5/4/2027"), "2027-04-05");
+  assert.equal(fromNotebookDate("05-04-2027"), "2027-04-05");
+  assert.equal(fromNotebookDate("2027-04-05"), "2027-04-05");
+  assert.equal(fromNotebookDate("05-04/2027"), "05-04/2027");
   for (const [typed, stored] of [
     ["01712-345678", "+8801712345678"],
     ["+880 01712345678", "+8801712345678"],
@@ -60,16 +66,16 @@ function pureRules() {
   assert.match(slotTimesProblem({ ...times, dayStart: "25:00" })!, /look like/);
 
   const policy = parsePolicy(
-    '{"tiers":[{"daysBefore":30,"percent":50},{"daysBefore":60,"percent":80}],"venueCancelPercent":100,"disasterPercent":90,"freeDisasterReschedule":true}'
+    JSON.parse('{"tiers":[{"daysBefore":30,"percent":50},{"daysBefore":60,"percent":80}],"venueCancelPercent":100,"disasterPercent":90,"freeDisasterReschedule":true}')
   )!;
   assert.deepEqual(
     [90, 60, 59, 30, 29].map((d) => refundPercent(policy, "CUSTOMER", d)),
     [80, 80, 50, 50, 0]
   );
-  assert.throws(() => parsePolicy('{"tiers":[{"daysBefore":1,"percent":120}],"venueCancelPercent":1,"disasterPercent":1}'));
+  assert.throws(() => parsePolicy(JSON.parse('{"tiers":[{"daysBefore":1,"percent":120}],"venueCancelPercent":1,"disasterPercent":1}')));
 
-  assert.throws(() => parseInstalmentPlan('[{"percent":50,"daysBefore":10}]'), /100/);
-  const plan = parseInstalmentPlan('[{"percent":33,"daysBefore":60},{"percent":33,"daysBefore":30},{"percent":34,"daysBefore":7}]');
+  assert.throws(() => parseInstalmentPlan(JSON.parse('[{"percent":50,"daysBefore":10}]')), /100/);
+  const plan = parseInstalmentPlan(JSON.parse('[{"percent":33,"daysBefore":60},{"percent":33,"daysBefore":30},{"percent":34,"daysBefore":7}]'));
   const schedule = instalmentSchedule(plan, 100_001, "2027-08-01", "2027-06-20", 40_000);
   assert.equal(schedule.reduce((s, i) => s + i.amount, 0), 100_001);
   assert.equal(schedule.reduce((s, i) => s + i.remaining, 0), 60_001);
@@ -80,12 +86,12 @@ function pureRules() {
     basePriceDay: 100_000, basePriceNight: 100_000, basePriceFullDay: 100_000,
     weekendSurchargePercent: 0, peakSeasonSurchargePercent: 0, lognoSurchargePercent: 0, offSeasonDiscountPercent: 0,
     acIncludedHours: 5, acExtraHourRate: 0, overtimeHourRate: 0,
-    chargesJson: '[{"id":"a","label":"Generator","amount":15000,"optional":false}]',
+    chargesJson: [{ id: "a", label: "Generator", amount: 15000, optional: false }],
   };
   const price = (pricesIncludeVat: boolean) =>
     calculateBookingEstimate({
       hall, eventDate: "2027-07-14", timeSlot: "DAY",
-      venue: { vatPercent: 15, pricesIncludeVat, defaultSecurityDeposit: 0, specialDatesJson: "{}" },
+      venue: { vatPercent: 15, pricesIncludeVat, defaultSecurityDeposit: 0, specialDatesJson: {} },
     }).breakdown;
   assert.deepEqual([price(false).vatAmount, price(false).total], [17_250, 132_250]);
   assert.deepEqual([price(true).vatAmount, price(true).total], [15_000, 115_000]);
@@ -130,20 +136,20 @@ async function main() {
     { id: "chair", label: "Chairs", amount: 5_000, optional: true },
   ];
   assert.equal(
-    (await call("/api/dashboard/halls", { id: hallId, chargesJson: JSON.stringify(charges), holdHours: 60 }, "PATCH")).status, 200
+    (await call("/api/dashboard/halls", { id: hallId, chargesJson: charges, holdHours: 60 }, "PATCH")).status, 200
   );
   const rules = {
-    refundPolicyJson: JSON.stringify({
+    refundPolicyJson: ({
       tiers: [{ daysBefore: 30, percent: 50 }], venueCancelPercent: 100, disasterPercent: 100, freeDisasterReschedule: true,
     }),
-    instalmentPlanJson: '[{"percent":40,"daysBefore":90},{"percent":60,"daysBefore":10}]',
+    instalmentPlanJson: [{ percent: 40, daysBefore: 90 }, { percent: 60, daysBefore: 10 }],
   };
-  assert.equal((await call("/api/dashboard/venue", { instalmentPlanJson: '[{"percent":40,"daysBefore":9}]' }, "PATCH")).status, 400);
+  assert.equal((await call("/api/dashboard/venue", { instalmentPlanJson: [{ percent: 40, daysBefore: 9 }] }, "PATCH")).status, 400);
   assert.equal((await call("/api/dashboard/venue", rules, "PATCH")).status, 200);
   pass("A slot without the cleaning gap and a plan that is not 100% are refused");
 
   // --- public booking: rules accepted, same price everywhere
-  const request = {
+  const request = { acceptTerms: true,
     venueSlug: slug, hallId, eventDate: date(0), timeSlot: "DAY", guestCount: 150,
     customerName: "First Family", customerPhone: phone(1), optionalChargeIds: ["chair"],
   };
@@ -196,11 +202,11 @@ async function main() {
 
   const hold = (
     await call("/api/dashboard/bookings", {
-      hallId, eventDate: date(1), timeSlot: "NIGHT", customerName: "Holder", customerPhone: phone(2), status: "ON_HOLD",
+      hallId, consent: true, eventDate: date(1), timeSlot: "NIGHT", customerName: "Holder", customerPhone: phone(2), status: "ON_HOLD",
     })
   ).json.booking;
   const join = (n: number, eventDate = date(1)) =>
-    call("/api/public/waitlist", { hallId, eventDate, timeSlot: "NIGHT", customerName: `Waiting ${n}`, customerPhone: phone(n) }, "POST", "");
+    call("/api/public/waitlist", { acceptTerms: true, hallId, eventDate, timeSlot: "NIGHT", customerName: `Waiting ${n}`, customerPhone: phone(n) }, "POST", "");
   assert.equal((await join(3)).status, 201);
   assert.equal((await join(3)).status, 201);
   assert.equal((await join(4)).status, 201);
@@ -215,7 +221,7 @@ async function main() {
   await expireStaleHolds();
   assert.deepEqual([await queue(), await offers()], [["EXPIRED", "OFFERED"], 2]);
   const winner = await call("/api/dashboard/bookings", {
-    hallId, eventDate: date(1), timeSlot: "NIGHT", customerName: "Waiting 4", customerPhone: phone(4),
+    hallId, consent: true, eventDate: date(1), timeSlot: "NIGHT", customerName: "Waiting 4", customerPhone: phone(4),
   });
   assert.equal(winner.status, 201);
   assert.deepEqual(await queue(), ["EXPIRED", "BOOKED"]);
@@ -237,8 +243,8 @@ async function main() {
   pass("A new date shows the price difference first; a disaster move is free");
 
   // --- cancellation uses the rules saved with the booking
-  const harsh = { ...JSON.parse(rules.refundPolicyJson), tiers: [] };
-  assert.equal((await call("/api/dashboard/venue", { refundPolicyJson: JSON.stringify(harsh) }, "PATCH")).status, 200);
+  const harsh = { ...rules.refundPolicyJson, tiers: [] };
+  assert.equal((await call("/api/dashboard/venue", { refundPolicyJson: harsh }, "PATCH")).status, 200);
   const cancelled = await patch(saved.id, { status: "CANCELLED", cancelReason: "CUSTOMER" });
   assert.equal(cancelled.json.booking.refundDueAmount, 20_000);
   assert.equal((await pay(saved.id, "RENT_REFUND", 20_001)).status, 400);
@@ -247,7 +253,7 @@ async function main() {
   pass("Changing the hall's rules leaves old bookings alone, and the refund follows the saved rules");
 
   // --- phone booking and notebook import
-  const desk = { hallId, eventDate: date(2), timeSlot: "DAY", customerName: "Phone Guest", customerPhone: phone(6), source: "PHONE" };
+  const desk = { consent: true, hallId, eventDate: date(2), timeSlot: "DAY", customerName: "Phone Guest", customerPhone: phone(6), source: "PHONE" };
   assert.equal((await call("/api/dashboard/bookings", { ...desk, guestCount: 500 })).status, 400);
   assert.equal((await call("/api/dashboard/bookings", { ...desk, eventDate: "2025-01-01" })).status, 400);
   assert.equal((await call("/api/dashboard/bookings", { ...desk, customTotalRent: "abc" })).status, 400);
@@ -295,7 +301,7 @@ async function main() {
     call(`/api/public/track?ref=${fromUk.json.referenceCode}&phone=${encodeURIComponent(typed)}`, undefined, "GET", "");
   assert.equal((await byPhone(ukPhone)).status, 200);
   assert.equal((await byPhone(phone(1))).status, 404);
-  const waiting = await call("/api/public/waitlist", {
+  const waiting = await call("/api/public/waitlist", { acceptTerms: true,
     hallId, eventDate: date(2), timeSlot: "DAY", customerName: "London Family", customerPhone: ukPhone,
   }, "POST", "");
   assert.equal(waiting.status, 201, waiting.text);

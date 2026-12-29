@@ -2,5 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "regions": ["sin1"],
-  "buildCommand": "npm run vercel-build"
+  "buildCommand": "npm run vercel-build",
+  "git": {
+    "deploymentEnabled": {
+      "nisa/hashed-token-and-types": false,
+      "step-21-legal-pages": false,
+      "language-mobile": false,
+      "ui": false,
+      "fix-features": false
+    }
+  }
 }

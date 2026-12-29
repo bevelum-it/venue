@@ -1,5 +1,7 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
+import { translateError } from "@/lib/i18n-errors";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileText, MessageCircle, Plus } from "lucide-react";
@@ -42,6 +44,7 @@ interface PaymentRow {
 }
 
 export default function DashboardFinancePage() {
+  const { L, lang } = useLang();
   const [balances, setBalances] = useState<BalanceRow[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [msg, setMsg] = useState("");
@@ -82,17 +85,17 @@ export default function DashboardFinancePage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error || "Could not record payment.");
+      setErr(data.error || L("Could not record payment.", "পেমেন্ট লেখা গেল না।"));
       return;
     }
-    setMsg(`Recorded ${data.payment.receiptNumber} (${formatBdt(data.payment.amount)}).`);
+    setMsg(L(`Recorded ${data.payment.receiptNumber} (${formatBdt(data.payment.amount)}).`, `${data.payment.receiptNumber} লেখা হয়েছে (${formatBdt(data.payment.amount)})।`));
     setForm((prev) => ({ ...prev, amount: "", transactionRef: "", notes: "" }));
     load();
   }
 
   async function correctPayment(p: PaymentRow) {
     const reason = window.prompt(
-      `Cancel ${p.receiptNumber} (${formatBdt(p.amount)}) with a correction entry? Write what was wrong:`
+      L(`Cancel ${p.receiptNumber} (${formatBdt(p.amount)}) with a correction entry? Write what was wrong:`, `${p.receiptNumber} (${formatBdt(p.amount)}) সংশোধনী দিয়ে বাতিল করবেন? কী ভুল ছিল লিখুন:`)
     );
     if (!reason?.trim()) return;
     setMsg("");
@@ -104,23 +107,23 @@ export default function DashboardFinancePage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error || "Could not save the correction.");
+      setErr(data.error || L("Could not save the correction.", "সংশোধন রাখা গেল না।"));
       return;
     }
-    setMsg(`${p.receiptNumber} is cancelled by ${data.payment.receiptNumber}. Record the right amount if needed.`);
+    setMsg(L(`${p.receiptNumber} is cancelled by ${data.payment.receiptNumber}. Record the right amount if needed.`, `${data.payment.receiptNumber} দিয়ে ${p.receiptNumber} বাতিল হয়েছে। দরকার হলে সঠিক পরিমাণ লিখুন।`));
     load();
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Payments & Financial Ledger</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{L("Payments & Financial Ledger", "পেমেন্ট ও হিসাবের খাতা")}</h1>
         <p className="text-sm text-slate-600">
-          Customers pay venues directly. Record advance/partial/final rent separately from refundable security deposits, and issue bilingual PDF receipts.
+          {L("Customers pay venues directly. Record advance/partial/final rent separately from refundable security deposits, and issue bilingual PDF receipts.", "গ্রাহক সরাসরি ভেন্যুকে টাকা দেন। অগ্রিম, আংশিক ও শেষ ভাড়া ফেরতযোগ্য জামানত থেকে আলাদা লিখুন এবং দুই ভাষায় রসিদ দিন।")}
         </p>
       </div>
 
-      {err && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{err}</div>}
+      {err && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{translateError(err, lang)}</div>}
       {msg && <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{msg}</div>}
 
       {/* Record Payment Form */}
@@ -128,7 +131,7 @@ export default function DashboardFinancePage() {
         onSubmit={recordPayment}
         className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
       >
-        <h2 className="text-base font-bold text-slate-900">Record Payment / Deposit / Refund</h2>
+        <h2 className="text-base font-bold text-slate-900">{L("Record Payment / Deposit / Refund", "পেমেন্ট / জামানত / ফেরত লিখুন")}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6 [&>*]:min-w-0">
           <select
             required
@@ -139,7 +142,7 @@ export default function DashboardFinancePage() {
             {balances.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.referenceCode} — {b.customerName} (
-                {b.status === "CANCELLED" || b.status === "REJECTED" ? "Cancelled" : `Due ${formatBdt(b.ledger.rentDue)}`})
+                {b.status === "CANCELLED" || b.status === "REJECTED" ? L("Cancelled", "বাতিল") : `${L("Due", "বাকি")} ${formatBdt(b.ledger.rentDue)}`})
               </option>
             ))}
           </select>
@@ -148,35 +151,35 @@ export default function DashboardFinancePage() {
             onChange={(e) => setForm({ ...form, category: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
           >
-            <option value="RENT_ADVANCE">Rent Advance</option>
-            <option value="RENT_PARTIAL">Rent Partial</option>
-            <option value="RENT_FINAL">Rent Final</option>
-            <option value="RENT_REFUND">Rent Refund</option>
-            <option value="SECURITY_DEPOSIT">Security Deposit</option>
-            <option value="DEPOSIT_REFUND">Deposit Refund</option>
+            <option value="RENT_ADVANCE">{L("Rent Advance", "ভাড়ার অগ্রিম")}</option>
+            <option value="RENT_PARTIAL">{L("Rent Partial", "আংশিক ভাড়া")}</option>
+            <option value="RENT_FINAL">{L("Rent Final", "শেষ ভাড়া")}</option>
+            <option value="RENT_REFUND">{L("Rent Refund", "ভাড়া ফেরত")}</option>
+            <option value="SECURITY_DEPOSIT">{L("Security Deposit", "জামানত")}</option>
+            <option value="DEPOSIT_REFUND">{L("Deposit Refund", "জামানত ফেরত")}</option>
           </select>
           <select
             value={form.method}
             onChange={(e) => setForm({ ...form, method: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
           >
-            <option value="CASH">Cash</option>
-            <option value="BANK_TRANSFER">Bank Transfer</option>
-            <option value="PAY_ORDER_CHEQUE">Pay Order / Cheque</option>
-            <option value="BKASH_DIRECT">Direct bKash</option>
-            <option value="NAGAD_DIRECT">Direct Nagad</option>
+            <option value="CASH">{L("Cash", "নগদ")}</option>
+            <option value="BANK_TRANSFER">{L("Bank Transfer", "ব্যাংক ট্রান্সফার")}</option>
+            <option value="PAY_ORDER_CHEQUE">{L("Pay Order / Cheque", "পে-অর্ডার / চেক")}</option>
+            <option value="BKASH_DIRECT">{L("Direct bKash", "সরাসরি বিকাশ")}</option>
+            <option value="NAGAD_DIRECT">{L("Direct Nagad", "সরাসরি নগদ (মোবাইল)")}</option>
           </select>
           <input
             type="number"
             required
             min={1}
-            placeholder="Amount (BDT)"
+            placeholder={L("Amount (BDT)", "পরিমাণ (টাকা)")}
             value={form.amount}
             onChange={(e) => setForm({ ...form, amount: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
           />
           <input
-            placeholder="TrxID / Ref"
+            placeholder={L("TrxID / Ref", "TrxID / রেফ")}
             value={form.transactionRef}
             onChange={(e) => setForm({ ...form, transactionRef: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -186,23 +189,23 @@ export default function DashboardFinancePage() {
           type="submit"
           className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
         >
-          <Plus className="h-4 w-4" /> Record Transaction & Generate Receipt
+          <Plus className="h-4 w-4" /> {L("Record Transaction & Generate Receipt", "লেনদেন লিখে রসিদ বানান")}
         </button>
       </form>
 
       {/* Booking Balance Sheet */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-3.5 text-sm font-bold text-slate-900">
-          Booking Rent & Deposit Balances
+          {L("Booking Rent & Deposit Balances", "বুকিংয়ের ভাড়া ও জামানতের হিসাব")}
         </div>
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-2.5">Ref / Customer</th>
-              <th className="px-4 py-2.5">Total Rent</th>
-              <th className="px-4 py-2.5">Rent Paid</th>
-              <th className="px-4 py-2.5">Rent Due</th>
-              <th className="px-4 py-2.5">Deposit Held</th>
+              <th className="px-4 py-2.5">{L("Ref / Customer", "রেফ / গ্রাহক")}</th>
+              <th className="px-4 py-2.5">{L("Total Rent", "মোট ভাড়া")}</th>
+              <th className="px-4 py-2.5">{L("Rent Paid", "পরিশোধিত ভাড়া")}</th>
+              <th className="px-4 py-2.5">{L("Rent Due", "বকেয়া ভাড়া")}</th>
+              <th className="px-4 py-2.5">{L("Deposit Held", "জমা জামানত")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -210,7 +213,7 @@ export default function DashboardFinancePage() {
               <tr key={b.id}>
                 <td className="px-4 py-3">
                   <div className="font-mono text-xs font-bold">{b.referenceCode}</div>
-                  <div className="text-xs text-slate-600">{b.customerName} · {b.eventDate} (Bangladesh time)</div>
+                  <div className="text-xs text-slate-600">{b.customerName} · {b.eventDate} {L("(Bangladesh time)", "(বাংলাদেশ সময়)")}</div>
                 </td>
                 <td className="px-4 py-3 font-medium">{formatBdt(b.ledger.totalRentPayable)}</td>
                 <td className="px-4 py-3 text-emerald-700 font-semibold">{formatBdt(b.ledger.rentPaid)}</td>
@@ -218,8 +221,8 @@ export default function DashboardFinancePage() {
                   {b.status !== "CANCELLED"
                     ? formatBdt(b.ledger.rentDue)
                     : b.refundDueAmount === null
-                      ? "Cancelled, no written refund rules"
-                      : `Refund left: ${formatBdt(Math.max(0, b.refundDueAmount - b.ledger.rentRefunded))}`}
+                      ? L("Cancelled, no written refund rules", "বাতিল, লিখিত ফেরতের নিয়ম নেই")
+                      : L(`Refund left: ${formatBdt(Math.max(0, b.refundDueAmount - b.ledger.rentRefunded))}`, `ফেরত বাকি: ${formatBdt(Math.max(0, b.refundDueAmount - b.ledger.rentRefunded))}`)}
                 </td>
                 <td className="px-4 py-3 font-semibold text-slate-800">{formatBdt(b.ledger.depositHeld)}</td>
               </tr>
@@ -231,16 +234,16 @@ export default function DashboardFinancePage() {
       {/* Receipt History */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-5 py-3.5 text-sm font-bold text-slate-900">
-          Issued Receipts & Payment History
+          {L("Issued Receipts & Payment History", "দেওয়া রসিদ ও পেমেন্টের ইতিহাস")}
         </div>
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-2.5">Receipt</th>
-              <th className="px-4 py-2.5">Booking</th>
-              <th className="px-4 py-2.5">Category / Method</th>
-              <th className="px-4 py-2.5">Amount</th>
-              <th className="px-4 py-2.5 text-right">PDF / Share</th>
+              <th className="px-4 py-2.5">{L("Receipt", "রসিদ")}</th>
+              <th className="px-4 py-2.5">{L("Booking", "বুকিং")}</th>
+              <th className="px-4 py-2.5">{L("Category / Method", "ধরন / মাধ্যম")}</th>
+              <th className="px-4 py-2.5">{L("Amount", "পরিমাণ")}</th>
+              <th className="px-4 py-2.5 text-right">{L("PDF / Share", "PDF / শেয়ার")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -252,13 +255,13 @@ export default function DashboardFinancePage() {
                   <div className="font-mono text-slate-400">{p.booking.referenceCode}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">
-                  {p.reversesId && <div className="font-semibold text-rose-700">Correction</div>}
+                  {p.reversesId && <div className="font-semibold text-rose-700">{L("Correction", "সংশোধন")}</div>}
                   {p.reversedBy && (
-                    <div className="font-semibold text-rose-700">Cancelled by {p.reversedBy.receiptNumber}</div>
+                    <div className="font-semibold text-rose-700">{L("Cancelled by", "বাতিল করেছে")} {p.reversedBy.receiptNumber}</div>
                   )}
-                  <div className="font-medium">{PAYMENT_CATEGORY_LABELS[p.category]?.en || p.category}</div>
+                  <div className="font-medium">{PAYMENT_CATEGORY_LABELS[p.category]?.[lang] || p.category}</div>
                   <div className="text-slate-500">
-                    {PAYMENT_METHOD_LABELS[p.method]?.en || p.method}
+                    {PAYMENT_METHOD_LABELS[p.method]?.[lang] || p.method}
                     {p.transactionRef ? ` (${p.transactionRef})` : ""}
                   </div>
                 </td>
@@ -271,14 +274,14 @@ export default function DashboardFinancePage() {
                         onClick={() => correctPayment(p)}
                         className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                       >
-                        Correct
+                        {L("Correct", "সংশোধন করুন")}
                       </button>
                     )}
                     <Link
                       href={p.receiptUrl}
                       className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-800"
                     >
-                      <FileText className="h-3.5 w-3.5" /> PDF
+                      <FileText className="h-3.5 w-3.5" /> {L("PDF", "PDF")}
                     </Link>
                     <a
                       href={p.whatsappReceiptUrl}
@@ -286,7 +289,7 @@ export default function DashboardFinancePage() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" /> Share
+                      <MessageCircle className="h-3.5 w-3.5" /> {L("Share", "শেয়ার")}
                     </a>
                   </div>
                 </td>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
 import { useEffect, useState } from "react";
 import { MessageCircle, Plus, Search } from "lucide-react";
 import { formatBdt } from "@/lib/phone";
@@ -18,6 +19,7 @@ interface CustomerRow {
 }
 
 export default function DashboardCustomersPage() {
+  const { L } = useLang();
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [q, setQ] = useState("");
   const [form, setForm] = useState({ name: "", phone: "", email: "", internalNotes: "" });
@@ -48,9 +50,9 @@ export default function DashboardCustomersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Customers (CRM)</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{L("Customers (CRM)", "গ্রাহক তালিকা")}</h1>
         <p className="text-sm text-slate-600">
-          Strictly isolated customer records, booking history, internal notes, and outstanding balances for your venue.
+          {L("Strictly isolated customer records, booking history, internal notes, and outstanding balances for your venue.", "আপনার ভেন্যুর গ্রাহক, বুকিংয়ের ইতিহাস, ভেতরের নোট ও বকেয়ার আলাদা রেকর্ড।")}
         </p>
       </div>
 
@@ -58,7 +60,7 @@ export default function DashboardCustomersPage() {
         <div className="relative flex-1 min-w-[240px]">
           <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <input
-            placeholder="Search customer by name or phone..."
+            placeholder={L("Search customer by name or phone...", "নাম বা ফোন দিয়ে খুঁজুন...")}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -72,26 +74,26 @@ export default function DashboardCustomersPage() {
       <form onSubmit={addCustomer} className="grid gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-5">
         <input
           required
-          placeholder="Name"
+          placeholder={L("Name", "নাম")}
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
         />
         <input
           required
-          placeholder="017XXXXXXXX or +44..."
+          placeholder={L("017XXXXXXXX or +44...", "017XXXXXXXX বা +44...")}
           value={form.phone}
           onChange={(e) => setForm({ ...form, phone: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
         />
         <input
-          placeholder="Email (optional)"
+          placeholder={L("Email (optional)", "ইমেইল (ঐচ্ছিক)")}
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
         />
         <input
-          placeholder="Internal note"
+          placeholder={L("Internal note", "ভেতরের নোট")}
           value={form.internalNotes}
           onChange={(e) => setForm({ ...form, internalNotes: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -100,7 +102,7 @@ export default function DashboardCustomersPage() {
           type="submit"
           className="inline-flex items-center justify-center gap-1 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
         >
-          <Plus className="h-4 w-4" /> Add Customer
+          <Plus className="h-4 w-4" /> {L("Add Customer", "গ্রাহক যোগ করুন")}
         </button>
       </form>
 
@@ -108,12 +110,12 @@ export default function DashboardCustomersPage() {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">Customer</th>
-              <th className="px-4 py-3">Phone</th>
-              <th className="px-4 py-3">Events</th>
-              <th className="px-4 py-3">Outstanding Due</th>
-              <th className="px-4 py-3">Internal Notes</th>
-              <th className="px-4 py-3 text-right">Contact</th>
+              <th className="px-4 py-3">{L("Customer", "গ্রাহক")}</th>
+              <th className="px-4 py-3">{L("Phone", "ফোন")}</th>
+              <th className="px-4 py-3">{L("Events", "অনুষ্ঠান")}</th>
+              <th className="px-4 py-3">{L("Outstanding Due", "বকেয়া")}</th>
+              <th className="px-4 py-3">{L("Internal Notes", "ভেতরের নোট")}</th>
+              <th className="px-4 py-3 text-right">{L("Contact", "যোগাযোগ")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -122,7 +124,7 @@ export default function DashboardCustomersPage() {
                 <td className="px-4 py-3 font-semibold text-slate-900">{c.name}</td>
                 <td className="px-4 py-3 text-xs text-slate-600">{c.phone}</td>
                 <td className="px-4 py-3 text-xs text-slate-600">
-                  {c.upcomingEvents} upcoming · {c.pastEvents} past
+                  {c.upcomingEvents} {L("upcoming ·", "আসন্ন ·")} {c.pastEvents} {L("past", "আগের")}
                 </td>
                 <td className="px-4 py-3 font-semibold">
                   <span className={c.outstandingBalance > 0 ? "text-rose-700" : "text-emerald-700"}>

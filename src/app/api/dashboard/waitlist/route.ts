@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
 import { expireStaleHolds } from "@/lib/booking-engine";
 import { buildWhatsAppUrl } from "@/lib/phone";
-import { todayInDhaka } from "@/lib/pricing";
+import { dbDay, todayInDhaka } from "@/lib/pricing";
 import { waitlistOfferText } from "@/lib/waitlist";
 import { handleApiError } from "@/lib/api-utils";
 
@@ -14,7 +14,7 @@ export async function GET() {
     const entries = await prisma.waitlistEntry.findMany({
       where: {
         venueId: session.venueId,
-        eventDate: { gte: todayInDhaka() },
+        eventDate: { gte: dbDay(todayInDhaka()) },
         status: { in: ["WAITING", "OFFERED"] },
       },
       include: { hall: { select: { name: true } }, venue: { select: { name: true, slug: true } } },

@@ -1,10 +1,11 @@
 import { RuleError } from "./booking-rules";
 import { Prisma } from "@prisma/client";
-import { prisma } from "./prisma";
-import { buildWhatsAppUrl, safeJsonParse } from "./phone";
+import { prisma, Tx } from "./prisma";
+import { buildWhatsAppUrl } from "./phone";
 import {
   adjustBreakdown,
   calculateBookingEstimate,
+  dbDay,
   getDateTierInfo,
   PricingAddons,
   readBreakdown,
@@ -46,10 +47,6 @@ export function generateReferenceCode(): string {
     suffix += chars[bytes[i] % chars.length];
   }
   return `VF-${yy}${mm}-${suffix}`;
-}
-
-export function generateTrackingToken(): string {
-  return crypto.randomBytes(16).toString("hex");
 }
 
 export async function expireStaleHolds(): Promise<number> {
@@ -103,11 +100,11 @@ export async function expireStaleHolds(): Promise<number> {
 
 /** Whoever gets the slot leaves the waitlist. */
 async function closeWaitlistEntry(
-  tx: Prisma.TransactionClient,
+  tx: Tx,
   where: { hallId: string; eventDate: string; phone: string }
 ) {
   await tx.waitlistEntry.updateMany({
-    where: { ...where, status: { in: ["WAITING", "OFFERED"] } },
+    where: { ...where, eventDate: dbDay(where.eventDate), status: { in: ["WAITING", "OFFERED"] } },
     data: { status: "BOOKED" },
   });
 }
@@ -147,7 +144,7 @@ export async function getHallMonthAvailability(
   const locks = await prisma.hallSlotLock.findMany({
     where: {
       hallId,
-      eventDate: { startsWith: prefix },
+      eventDate: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) },
     },
     select: {
       eventDate: true,
@@ -200,7 +197,7 @@ export interface CreateBookingWithLockInput {
   venueId: string;
   hallId: string;
   /** A function saves the customer inside the booking's transaction, so a refused booking saves nothing. */
-  customerId: string | ((tx: Prisma.TransactionClient) => Promise<string>);
+  customerId: string | ((tx: Tx) => Promise<string>);
   packageId?: string | null;
   eventDate: string;
   timeSlot: TimeSlotType;
@@ -213,7 +210,7 @@ export interface CreateBookingWithLockInput {
   source: "PUBLIC_WEB" | "WALK_IN" | "PHONE" | "ADMIN_BLOCK";
   holdExpiresAt?: Date | null;
   rentAmount: number;
-  addonsJson?: string;
+  addonsJson?: Prisma.InputJsonValue;
   discountAmount?: number;
   vatAmount?: number;
   totalRentPayable: number;
@@ -222,10 +219,12 @@ export interface CreateBookingWithLockInput {
   representativeName?: string | null;
   representativePhone?: string | null;
   videoCallRequested?: boolean;
-  priceBreakdownJson?: string | null;
-  refundPolicyJson?: string | null;
+  priceBreakdownJson?: Prisma.InputJsonValue;
+  refundPolicyJson?: Prisma.InputJsonValue;
   policyAcceptedAt?: Date | null;
-  instalmentPlanJson?: string;
+  consentAt?: Date;
+  consentVersion?: string;
+  instalmentPlanJson?: Prisma.InputJsonValue;
   /** Money taken while booking. Saved together with the booking, or not at all. */
   advance?: { amount: number; method: string; recordedByName: string } | null;
 }
@@ -255,7 +254,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
       const existingLocks = await tx.hallSlotLock.findMany({
         where: {
           hallId: input.hallId,
-          eventDate: input.eventDate,
+          eventDate: dbDay(input.eventDate),
           slotUnit: { in: units },
         },
       });
@@ -275,8 +274,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           customerId: typeof input.customerId === "string" ? input.customerId : await input.customerId(tx),
           packageId: input.packageId ?? null,
           referenceCode: generateReferenceCode(),
-          trackingToken: generateTrackingToken(),
-          eventDate: input.eventDate,
+          eventDate: dbDay(input.eventDate),
           timeSlot: input.timeSlot,
           customStartTime: input.customStartTime ?? null,
           customEndTime: input.customEndTime ?? null,
@@ -287,7 +285,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           source: input.source,
           holdExpiresAt: input.holdExpiresAt ?? null,
           rentAmount: input.rentAmount,
-          addonsJson: input.addonsJson ?? "{}",
+          addonsJson: input.addonsJson ?? {},
           discountAmount: input.discountAmount ?? 0,
           vatAmount: input.vatAmount ?? 0,
           totalRentPayable: input.totalRentPayable,
@@ -296,10 +294,12 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           representativeName: input.representativeName ?? null,
           representativePhone: input.representativePhone ?? null,
           videoCallRequested: input.videoCallRequested ?? false,
-          priceBreakdownJson: input.priceBreakdownJson ?? null,
-          refundPolicyJson: input.refundPolicyJson ?? null,
+          priceBreakdownJson: input.priceBreakdownJson,
+          refundPolicyJson: input.refundPolicyJson,
           policyAcceptedAt: input.policyAcceptedAt ?? null,
-          instalmentPlanJson: input.instalmentPlanJson ?? "[]",
+          consentAt: input.consentAt,
+          consentVersion: input.consentVersion,
+          instalmentPlanJson: input.instalmentPlanJson ?? [],
           payments: input.advance
             ? {
                 create: {
@@ -323,7 +323,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           await tx.hallSlotLock.create({
             data: {
               hallId: input.hallId,
-              eventDate: input.eventDate,
+              eventDate: dbDay(input.eventDate),
               slotUnit,
               bookingId: booking.id,
             },
@@ -407,7 +407,7 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
       let pricing = {};
       if (moved && !existing.isBlockedDate && !(params.disaster && policy?.freeDisasterReschedule)) {
         // Move by the difference between the two list prices, so a negotiated discount is kept.
-        const addons = safeJsonParse<PricingAddons>(existing.addonsJson, {});
+        const addons = (existing.addonsJson ?? {}) as PricingAddons;
         const price = (hall: typeof targetHall, eventDate: string, timeSlot: TimeSlotType) =>
           calculateBookingEstimate({
             hall,
@@ -432,14 +432,12 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
             totalRentPayable: newTotal,
             vatAmount,
             rentAmount: Math.max(0, existing.rentAmount + after.adjustedBaseRent - before.adjustedBaseRent),
-            priceBreakdownJson: JSON.stringify(
-              adjustBreakdown(
+            priceBreakdownJson: adjustBreakdown(
                 readBreakdown(existing),
                 newTotal,
                 vatAmount,
                 `Date changed to ${nextDate} (${nextSlot})`,
                 `তারিখ পরিবর্তন: ${nextDate} (${nextSlot === "DAY" ? "দিন" : nextSlot === "NIGHT" ? "রাত" : "সারাদিন"})`
-              )
             ),
           };
         }
@@ -475,7 +473,7 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
         const conflicting = await tx.hallSlotLock.findMany({
           where: {
             hallId: nextHallId,
-            eventDate: nextDate,
+            eventDate: dbDay(nextDate),
             slotUnit: { in: nextUnits },
           },
         });
@@ -490,7 +488,7 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
           await tx.hallSlotLock.create({
             data: {
               hallId: nextHallId,
-              eventDate: nextDate,
+              eventDate: dbDay(nextDate),
               slotUnit,
               bookingId: existing.id,
             },
@@ -518,7 +516,7 @@ export async function updateBookingStatusOrScheduleWithLock(params: {
         data: {
           status: nextStatus,
           hallId: nextHallId,
-          eventDate: nextDate,
+          eventDate: dbDay(nextDate),
           timeSlot: nextSlot,
           holdExpiresAt,
           ...pricing,

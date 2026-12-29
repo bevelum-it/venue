@@ -3,6 +3,7 @@ import { createBookingWithLock } from "./booking-engine";
 import { hallMaxGuests } from "./booking-rules";
 import { PAYMENT_METHOD_LABELS } from "./ledger";
 import { MAX_INT, wholeNumber } from "./hall-fields";
+import { consentNow } from "./legal";
 import { toIntlPhone } from "./phone";
 import {
   calculateBookingEstimate,
@@ -30,7 +31,7 @@ export async function createStaffBooking(
       : "CONFIRMED";
 
   if (!hallId || !isCalendarDate(eventDate) || !isTimeSlot(timeSlot)) {
-    throw new AuthError("Valid hall, time slot and event date (YYYY-MM-DD) are required.", 400);
+    throw new AuthError("Valid hall, time slot and event date (DD-MM-YYYY or YYYY-MM-DD) are required.", 400);
   }
 
   if (eventDate < todayInDhaka()) throw new AuthError("The event date has already passed.", 400);
@@ -152,17 +153,18 @@ export async function createStaffBooking(
     vatAmount: isBlockedDate ? 0 : breakdown.vatAmount,
     totalRentPayable: isBlockedDate ? 0 : breakdown.total,
     securityDepositRequired: isBlockedDate ? 0 : estimate.securityDepositRequired,
-    addonsJson: JSON.stringify(addons),
+    addonsJson: addons,
     ...(isBlockedDate
       ? {}
       : {
-          priceBreakdownJson: JSON.stringify(breakdown),
-          refundPolicyJson: venue.refundPolicyJson,
-          instalmentPlanJson: venue.instalmentPlanJson,
+          priceBreakdownJson: breakdown,
+          refundPolicyJson: venue.refundPolicyJson ?? undefined,
+          instalmentPlanJson: venue.instalmentPlanJson ?? undefined,
         }),
     advance: advanceAmount
       ? { amount: advanceAmount, method: advanceMethod, recordedByName: session.name }
       : null,
+    ...(body.consent === true && !isBlockedDate ? consentNow() : {}),
     notes: body.notes ? String(body.notes).trim() : isBlockedDate ? "Blocked by staff" : null,
   });
 

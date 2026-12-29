@@ -1,7 +1,8 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ALL_VENUE_ROLES, MANAGEMENT_ROLES, requireVenueRole } from "@/lib/auth";
-import { isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
+import { asList, isValidBdPhone, normalizeBdPhone } from "@/lib/phone";
 import { MAX_INT, wholeNumber } from "@/lib/hall-fields";
 import { parseInstalmentPlan, parsePolicy } from "@/lib/booking-rules";
 import { handleApiError } from "@/lib/api-utils";
@@ -34,7 +35,7 @@ export async function PATCH(req: NextRequest) {
     if (body.descriptionBn !== undefined)
       data.descriptionBn = body.descriptionBn ? String(body.descriptionBn).trim() : null;
     if (body.coverImageUrl !== undefined) data.coverImageUrl = String(body.coverImageUrl ?? "").trim() || null;
-    if (body.galleryJson !== undefined) data.galleryJson = String(body.galleryJson);
+    if (body.galleryJson !== undefined) data.galleryJson = asList(body.galleryJson).map(String);
     if (body.operatingHours !== undefined) data.operatingHours = String(body.operatingHours).trim();
     if (
       body.priceVisibility &&
@@ -52,12 +53,14 @@ export async function PATCH(req: NextRequest) {
     }
     if (body.refundPolicyJson !== undefined) {
       const policy = parsePolicy(body.refundPolicyJson);
-      data.refundPolicyJson = policy && JSON.stringify(policy);
+      data.refundPolicyJson = policy ?? Prisma.DbNull;
     }
     if (body.instalmentPlanJson !== undefined) {
-      data.instalmentPlanJson = JSON.stringify(parseInstalmentPlan(body.instalmentPlanJson));
+      data.instalmentPlanJson = parseInstalmentPlan(body.instalmentPlanJson);
     }
-    if (body.specialDatesJson !== undefined) data.specialDatesJson = String(body.specialDatesJson);
+    if (body.specialDatesJson && typeof body.specialDatesJson === "object" && !Array.isArray(body.specialDatesJson)) {
+      data.specialDatesJson = body.specialDatesJson;
+    }
     // The form sends back empty fields as null; they must not be saved as the word "null".
     if (body.kycTradeLicense !== undefined) data.kycTradeLicense = String(body.kycTradeLicense ?? "").trim() || null;
     if (body.kycTinNumber !== undefined) data.kycTinNumber = String(body.kycTinNumber ?? "").trim() || null;

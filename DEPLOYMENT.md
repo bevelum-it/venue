@@ -18,6 +18,8 @@ In **Vercel → Project Settings → Environment Variables**:
 | `CRON_SECRET` | Another 32+ random characters, different from `JWT_SECRET` |
 | `DISCORD_ALERT_WEBHOOK_URL` | Discord channel → Edit → Integrations → Webhooks |
 
+Customers' booking links are signed with `JWT_SECRET`, so changing it breaks links already sent.
+
 Give Preview deployments their own database. Every build runs `prisma migrate deploy` on the database it is given.
 
 ## 3. Deploy

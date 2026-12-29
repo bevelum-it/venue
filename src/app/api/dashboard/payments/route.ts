@@ -6,6 +6,7 @@ import { buildWhatsAppUrl, getAppUrl } from "@/lib/phone";
 import { MAX_INT } from "@/lib/hall-fields";
 import { dateInDhaka, todayInDhaka } from "@/lib/pricing";
 import { handleApiError } from "@/lib/api-utils";
+import { trackingToken } from "@/lib/tracking-token";
 
 export async function GET() {
   try {
@@ -61,7 +62,7 @@ export async function GET() {
         receiptUrl: `/receipt/${p.receiptNumber}`,
         whatsappReceiptUrl: buildWhatsAppUrl(
           p.booking.customer.phone,
-          `Payment Receipt ${p.receiptNumber} from ${session.venueName}\nBooking Ref: ${p.booking.referenceCode}\nAmount: BDT ${p.amount.toLocaleString()}\nType: ${p.category}\nMethod: ${p.method}\nDownload PDF Receipt: ${appUrl}/receipt/${p.receiptNumber}?token=${p.booking.trackingToken}`
+          `Payment Receipt ${p.receiptNumber} from ${session.venueName}\nBooking Ref: ${p.booking.referenceCode}\nAmount: BDT ${p.amount.toLocaleString()}\nType: ${p.category}\nMethod: ${p.method}\nDownload PDF Receipt: ${appUrl}/receipt/${p.receiptNumber}?token=${trackingToken(p.bookingId)}`
         ),
       })),
       bookingBalances,
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest) {
     const appUrl = getAppUrl();
     const whatsappUrl = buildWhatsAppUrl(
       booking.customer.phone,
-      `Assalamu Alaikum ${booking.customer.name}, BDT ${amount.toLocaleString()} (${PAYMENT_CATEGORY_LABELS[category].en}) ${category.endsWith("_REFUND") ? "paid back by" : "received at"} ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?token=${booking.trackingToken}`
+      `Assalamu Alaikum ${booking.customer.name}, BDT ${amount.toLocaleString()} (${PAYMENT_CATEGORY_LABELS[category].en}) ${category.endsWith("_REFUND") ? "paid back by" : "received at"} ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?token=${trackingToken(booking.id)}`
     );
 
     await prisma.notificationLog.create({

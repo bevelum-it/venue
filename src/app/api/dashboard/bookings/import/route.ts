@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { BOOKING_ROLES, requireVenueRole } from "@/lib/auth";
 import { createStaffBooking } from "@/lib/staff-booking";
 import { handleApiError } from "@/lib/api-utils";
+import { toAsciiDigits } from "@/lib/phone";
+import { fromNotebookDate } from "@/lib/pricing";
 
 const MAX_ROWS = 100;
 
@@ -21,7 +23,9 @@ export async function POST(req: NextRequest) {
     const results: { line: number; ok: boolean; message: string }[] = [];
     for (const { line, text } of rows) {
       const cells = text.split(text.includes("\t") ? "\t" : ",").map((c) => c.trim());
-      const [eventDate, slot, customerName, customerPhone, advance = "", total = ""] = cells;
+      const [date = "", slot, customerName, customerPhone] = cells;
+      const eventDate = fromNotebookDate(toAsciiDigits(date));
+      const [advance, total] = [cells[4], cells[5]].map((c) => toAsciiDigits(c ?? ""));
       if (cells.length < 4 || cells.length > 6 || !/^\d*$/.test(advance) || !/^\d*$/.test(total)) {
         results.push({
           line,

@@ -1,6 +1,6 @@
-import { Prisma } from "@prisma/client";
 import { buildWhatsAppUrl, getAppUrl } from "./phone";
-import { todayInDhaka } from "./pricing";
+import { dbDay, todayInDhaka } from "./pricing";
+import type { Tx } from "./prisma";
 import { getSlotUnitsForTimeSlot } from "./slots";
 
 const OFFER_HOURS = 24;
@@ -10,18 +10,18 @@ const OFFER_HOURS = 24;
  * The offer does not reserve the slot: staff still place the hold.
  * shortcut: staff send the message by WhatsApp link, until automatic messages (step 10) exist.
  */
-export async function offerFreedSlots(tx: Prisma.TransactionClient, hallId: string, eventDate: string) {
+export async function offerFreedSlots(tx: Tx, hallId: string, eventDate: string) {
   if (eventDate < todayInDhaka()) return;
   const waiting = await tx.waitlistEntry.findMany({
-    where: { hallId, eventDate, status: "WAITING" },
+    where: { hallId, eventDate: dbDay(eventDate), status: "WAITING" },
     include: { hall: { select: { name: true } }, venue: { select: { name: true, slug: true } } },
     orderBy: { createdAt: "asc" },
   });
   if (waiting.length === 0) return;
 
   const [locks, offers] = await Promise.all([
-    tx.hallSlotLock.findMany({ where: { hallId, eventDate }, select: { slotUnit: true } }),
-    tx.waitlistEntry.findMany({ where: { hallId, eventDate, status: "OFFERED" }, select: { timeSlot: true } }),
+    tx.hallSlotLock.findMany({ where: { hallId, eventDate: dbDay(eventDate) }, select: { slotUnit: true } }),
+    tx.waitlistEntry.findMany({ where: { hallId, eventDate: dbDay(eventDate), status: "OFFERED" }, select: { timeSlot: true } }),
   ]);
   const taken = new Set<string>([
     ...locks.map((l) => l.slotUnit),
@@ -61,7 +61,7 @@ export function waitlistOfferText(entry: {
 }
 
 /** Offers nobody answered in time go to the next person. */
-export async function expireWaitlistOffers(prisma: Prisma.TransactionClient) {
+export async function expireWaitlistOffers(prisma: Tx) {
   const lapsed = await prisma.waitlistEntry.findMany({
     where: { status: "OFFERED", offerExpiresAt: { lte: new Date() } },
     select: { id: true, hallId: true, eventDate: true },

@@ -1,5 +1,8 @@
 "use client";
 
+import { useLang } from "@/lib/lang";
+import { translateError } from "@/lib/i18n-errors";
+import { ROLE_LABELS } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { ShieldCheck, UserPlus } from "lucide-react";
 
@@ -14,6 +17,7 @@ interface StaffMember {
 }
 
 export default function DashboardTeamPage() {
+  const { L, lang, tr } = useLang();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [form, setForm] = useState({
     name: "",
@@ -31,7 +35,7 @@ export default function DashboardTeamPage() {
     if (res.ok) {
       setStaff(data.staff || []);
     } else {
-      setErr(data.error || "Only Venue Owners and Managers can view team settings.");
+      setErr(data.error || L("Only Venue Owners and Managers can view team settings.", "শুধু মালিক ও ম্যানেজার টিম সেটিংস দেখতে পারেন।"));
     }
   }
 
@@ -50,10 +54,10 @@ export default function DashboardTeamPage() {
     });
     const data = await res.json();
     if (!res.ok) {
-      setErr(data.error || "Failed to add staff.");
+      setErr(data.error || L("Failed to add staff.", "কর্মী যোগ করা গেল না।"));
       return;
     }
-    setMsg(`Added ${data.user.name} (${data.user.role}).`);
+    setMsg(L(`Added ${data.user.name} (${data.user.role}).`, `${data.user.name} যোগ হয়েছেন (${tr(ROLE_LABELS, data.user.role)})।`));
     setForm({ name: "", phone: "", email: "", role: "RECEPTIONIST", password: "" });
     load();
   }
@@ -66,26 +70,26 @@ export default function DashboardTeamPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, ...change }),
     });
-    if (!res.ok) setErr((await res.json()).error || "Update failed.");
+    if (!res.ok) setErr((await res.json()).error || L("Update failed.", "হালনাগাদ হয়নি।"));
     load();
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Team Roles & Security</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{L("Team Roles & Security", "টিমের দায়িত্ব ও নিরাপত্তা")}</h1>
         <p className="text-sm text-slate-600">
-          Assign Receptionist, Venue Manager, and Finance Staff accounts. Each person turns on two-factor login from their own Account security page.
+          {L("Assign Receptionist, Venue Manager, and Finance Staff accounts. Each person turns on two-factor login from their own Account security page.", "রিসেপশনিস্ট, ম্যানেজার ও হিসাব কর্মীর অ্যাকাউন্ট দিন। প্রত্যেকে নিজের নিরাপত্তা পেজ থেকে দুই ধাপের লগইন চালু করেন।")}
         </p>
       </div>
 
-      {err && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{err}</div>}
+      {err && <div className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{translateError(err, lang)}</div>}
       {msg && <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{msg}</div>}
 
       <form onSubmit={addStaff} className="grid gap-2.5 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-6">
         <input
           required
-          placeholder="Staff Name"
+          placeholder={L("Staff Name", "কর্মীর নাম")}
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -98,7 +102,7 @@ export default function DashboardTeamPage() {
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
         />
         <input
-          placeholder="Email (optional)"
+          placeholder={L("Email (optional)", "ইমেইল (ঐচ্ছিক)")}
           value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -108,15 +112,15 @@ export default function DashboardTeamPage() {
           onChange={(e) => setForm({ ...form, role: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
         >
-          <option value="RECEPTIONIST">Receptionist</option>
-          <option value="FINANCE_STAFF">Finance Staff</option>
-          <option value="VENUE_MANAGER">Venue Manager</option>
+          <option value="RECEPTIONIST">{L("Receptionist", "রিসেপশনিস্ট")}</option>
+          <option value="FINANCE_STAFF">{L("Finance Staff", "হিসাব কর্মী")}</option>
+          <option value="VENUE_MANAGER">{L("Venue Manager", "ভেন্যু ম্যানেজার")}</option>
         </select>
         <input
           required
           type="password"
           minLength={8}
-          placeholder="Password"
+          placeholder={L("Password", "পাসওয়ার্ড")}
           value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })}
           className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -125,7 +129,7 @@ export default function DashboardTeamPage() {
           type="submit"
           className="inline-flex items-center justify-center gap-1 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
         >
-          <UserPlus className="h-4 w-4" /> Add
+          <UserPlus className="h-4 w-4" /> {L("Add", "যোগ")}
         </button>
       </form>
 
@@ -133,11 +137,11 @@ export default function DashboardTeamPage() {
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Phone / Email</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Two-factor login</th>
-              <th className="px-4 py-3">Access</th>
+              <th className="px-4 py-3">{L("Name", "নাম")}</th>
+              <th className="px-4 py-3">{L("Phone / Email", "ফোন / ইমেইল")}</th>
+              <th className="px-4 py-3">{L("Role", "দায়িত্ব")}</th>
+              <th className="px-4 py-3">{L("Two-factor login", "দুই ধাপের লগইন")}</th>
+              <th className="px-4 py-3">{L("Access", "প্রবেশাধিকার")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -149,12 +153,12 @@ export default function DashboardTeamPage() {
                   <div>{m.email || "—"}</div>
                 </td>
                 <td className="px-4 py-3 text-xs font-semibold text-brand-800">
-                  {m.role.replace("_", " ")}
+                  {tr(ROLE_LABELS, m.role)}
                 </td>
                 <td className="px-4 py-3">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    {m.twoFactorEnabled ? "On" : "Off"}
+                    {m.twoFactorEnabled ? L("On", "চালু") : L("Off", "বন্ধ")}
                   </span>
                   {m.twoFactorEnabled && m.role !== "VENUE_OWNER" && (
                     <button
@@ -162,20 +166,20 @@ export default function DashboardTeamPage() {
                       onClick={() => updateStaff(m.id, { resetTwoFactor: true })}
                       className="ml-2 text-xs font-semibold text-brand-700 hover:underline"
                     >
-                      Reset (lost phone)
+                      {L("Reset (lost phone)", "রিসেট (ফোন হারালে)")}
                     </button>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   {m.role === "VENUE_OWNER" ? (
-                    <span className="text-xs text-slate-600">Owner</span>
+                    <span className="text-xs text-slate-600">{L("Owner", "মালিক")}</span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => updateStaff(m.id, { isActive: !m.isActive })}
                       className={`text-xs font-semibold hover:underline ${m.isActive ? "text-rose-700" : "text-emerald-700"}`}
                     >
-                      {m.isActive ? "Deactivate" : "Activate"}
+                      {m.isActive ? L("Deactivate", "নিষ্ক্রিয় করুন") : L("Activate", "সক্রিয় করুন")}
                     </button>
                   )}
                 </td>

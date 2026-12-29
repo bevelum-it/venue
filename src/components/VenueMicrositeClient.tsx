@@ -18,8 +18,11 @@ import {
   X,
 } from "lucide-react";
 import { Navbar } from "./Navbar";
-import { DICT, Lang } from "@/lib/i18n";
-import { buildWhatsAppUrl, formatBdt, isAbroad, safeJsonParse, toIntlPhone } from "@/lib/phone";
+import { DICT, EVENT_LABELS, label, Lang } from "@/lib/i18n";
+import { translateError } from "@/lib/i18n-errors";
+import { useLang } from "@/lib/lang";
+import { photo } from "@/lib/photo";
+import { buildWhatsAppUrl, formatBdt, asList, isAbroad, toIntlPhone } from "@/lib/phone";
 import { calculateBookingEstimate, TimeSlotType, todayInDhaka } from "@/lib/pricing";
 import { describePolicy, parseCharges, parsePolicy, slotHours, SlotTimes } from "@/lib/booking-rules";
 import { PhoneInput } from "./PhoneInput";
@@ -31,14 +34,14 @@ export interface MicrositeHall extends SlotTimes {
   name: string;
   nameBn: string | null;
   description: string | null;
-  imagesJson: string;
+  imagesJson: unknown;
   capacityDining: number;
   capacityWaiting: number;
   capacitySeminar: number;
   sizeSqFt: number;
-  facilitiesJson: string;
-  factsJson: string;
-  verifiedJson: string;
+  facilitiesJson: unknown;
+  factsJson: unknown;
+  verifiedJson: unknown;
   basePriceDay: number;
   basePriceNight: number;
   basePriceFullDay: number;
@@ -49,7 +52,7 @@ export interface MicrositeHall extends SlotTimes {
   acIncludedHours: number;
   acExtraHourRate: number;
   overtimeHourRate: number;
-  chargesJson: string;
+  chargesJson: unknown;
   plateCostEstimate: number | null;
 }
 
@@ -64,7 +67,7 @@ export interface MicrositePackage {
   outsideCateringCharge: number;
   lightingCharge: number;
   decorationCharge: number;
-  inclusionsJson: string;
+  inclusionsJson: unknown;
 }
 
 export interface MicrositeVenue {
@@ -83,14 +86,14 @@ export interface MicrositeVenue {
   description: string;
   descriptionBn: string | null;
   coverImageUrl: string | null;
-  galleryJson: string;
+  galleryJson: unknown;
   operatingHours: string;
   priceVisibility: string;
   vatPercent: number;
   pricesIncludeVat: boolean;
-  refundPolicyJson: string | null;
+  refundPolicyJson: unknown;
   defaultSecurityDeposit: number;
-  specialDatesJson: string;
+  specialDatesJson: unknown;
   halls: MicrositeHall[];
   packages: MicrositePackage[];
 }
@@ -113,9 +116,9 @@ function shiftMonth(ym: string, delta: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-function formatMonthLabel(ym: string) {
+function formatMonthLabel(ym: string, lang: Lang) {
   const [y, m] = ym.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", {
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString(lang === "bn" ? "bn-BD" : "en-US", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
@@ -123,12 +126,11 @@ function formatMonthLabel(ym: string) {
 }
 
 export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
-  const [lang, setLang] = useState<Lang>("en");
+  const { lang, L } = useLang();
   const t = DICT[lang];
-  const L = (en: string, bn: string) => (lang === "bn" ? bn : en);
-
-  const gallery = useMemo(
-    () => safeJsonParse<string[]>(venue.galleryJson, venue.coverImageUrl ? [venue.coverImageUrl] : []),
+  const [step, setStep] = useState(1);
+const gallery = useMemo(
+    () => asList<string>(venue.galleryJson),
     [venue.galleryJson, venue.coverImageUrl]
   );
 
@@ -149,6 +151,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
   const [extraAcHours, setExtraAcHours] = useState(0);
   const [optionalChargeIds, setOptionalChargeIds] = useState<string[]>([]);
   const [acceptPolicy, setAcceptPolicy] = useState(false);
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [waitlisted, setWaitlisted] = useState(false);
 
   const [customerName, setCustomerName] = useState("");
@@ -201,6 +204,10 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     selectedDayInfo &&
       ((timeSlot !== "NIGHT" && selectedDayInfo.dayLocked) || (timeSlot !== "DAY" && selectedDayInfo.nightLocked))
   );
+  // The waitlist skips the event step, so a freed choice starts again rather than sending unseen defaults.
+  useEffect(() => {
+    if (!slotTaken) setStep(1);
+  }, [slotTaken]);
   const intlPhone = toIntlPhone(customerPhone);
   const fromAbroad = intlPhone !== null && isAbroad(intlPhone);
   const policy = parsePolicy(venue.refundPolicyJson);
@@ -251,10 +258,14 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
     e.preventDefault();
     setErrorMsg("");
     if (!selectedDate || !selectedHall) {
-      setErrorMsg("Please select an available date on the calendar first.");
+      setErrorMsg(L("Please select an available date on the calendar first.", "আগে ক্যালেন্ডার থেকে একটি ফাঁকা তারিখ বাছাই করুন।"));
       return;
     }
-    setSubmitting(true);
+    if (step < 3) {
+      setStep(slotTaken ? 3 : step + 1);
+      return;
+    }
+setSubmitting(true);
     try {
       if (slotTaken) {
         const res = await fetch("/api/public/waitlist", {
@@ -266,11 +277,12 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
             timeSlot,
             customerName,
             customerPhone,
+            acceptTerms,
           }),
         });
         const data = await res.json();
         if (res.ok) setWaitlisted(true);
-        else setErrorMsg(data.error || "Could not join the waitlist.");
+        else setErrorMsg(data.error || L("Could not join the waitlist.", "তালিকায় যোগ করা গেল না।"));
         return;
       }
       const res = await fetch("/api/public/bookings", {
@@ -290,6 +302,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
           extraAcHours,
           optionalChargeIds,
           acceptPolicy,
+          acceptTerms,
           customerName,
           customerPhone,
           ...(fromAbroad ? { representativeName, representativePhone } : {}),
@@ -299,7 +312,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Could not submit booking request.");
+        setErrorMsg(data.error || L("Could not submit booking request.", "রিকোয়েস্ট পাঠানো গেল না।"));
         return;
       }
       setConfirmedResult({
@@ -309,7 +322,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
         quoteUrl: data.quoteUrl,
       });
     } catch {
-      setErrorMsg("Network error. Please try again.");
+      setErrorMsg(L("Network error. Please try again.", "নেটওয়ার্ক সমস্যা। আবার চেষ্টা করুন।"));
     } finally {
       setSubmitting(false);
     }
@@ -322,16 +335,13 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <Navbar lang={lang} onToggleLang={() => setLang(lang === "en" ? "bn" : "en")} />
+      <Navbar />
 
       {/* Hero Cover */}
       <section className="relative bg-slate-900 text-white">
         <div className="relative h-72 w-full overflow-hidden sm:h-96">
           <img
-            src={
-              venue.coverImageUrl ||
-              "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1600&q=80"
-            }
+            src={photo(venue.coverImageUrl || "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop", 900)}
             alt={venue.name}
             className="h-full w-full object-cover opacity-70"
           />
@@ -413,8 +423,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       className="overflow-hidden rounded-xl border border-slate-200"
                     >
                       <img
-                        src={img}
-                        alt={`${venue.name} photo ${i + 1}`}
+                        src={photo(img, 320)}
+                        loading="lazy"
+alt={`${venue.name} photo ${i + 1}`}
                         className="h-24 w-full object-cover transition hover:scale-105"
                       />
                     </button>
@@ -429,9 +440,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                 {lang === "bn" ? "হলসমূহ ও ধারণক্ষমতা" : "Halls & Capacities"}
               </h2>
               {venue.halls.map((hall) => {
-                const imgs = safeJsonParse<string[]>(hall.imagesJson, []);
+                const imgs = asList<string>(hall.imagesJson);
                 const facts = parseFacts(hall.factsJson);
-                const facs = visibleTags(safeJsonParse<string[]>(hall.facilitiesJson, []), facts);
+                const facs = visibleTags(asList<string>(hall.facilitiesJson), facts);
                 const dates = parseFacts(hall.verifiedJson);
                 const isSelected = hall.id === selectedHallId;
                 return (
@@ -450,8 +461,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     <div className="grid gap-4 sm:grid-cols-12">
                       {imgs[0] && (
                         <img
-                          src={imgs[0]}
-                          alt={hall.name}
+                          src={photo(imgs[0], 640)}
+                          loading="lazy"
+alt={hall.name}
                           className="h-36 w-full rounded-xl object-cover sm:col-span-4"
                         />
                       )}
@@ -555,7 +567,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                 </h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   {venue.packages.map((pkg) => {
-                    const inc = safeJsonParse<string[]>(pkg.inclusionsJson, []);
+                    const inc = asList<string>(pkg.inclusionsJson);
                     return (
                       <div
                         key={pkg.id}
@@ -566,8 +578,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                             {lang === "bn" && pkg.nameBn ? pkg.nameBn : pkg.name}
                           </h3>
                           <span className="rounded bg-gold-100 px-2 py-0.5 text-[11px] font-semibold text-gold-700">
-                            {pkg.eventType}
-                          </span>
+                            {label(EVENT_LABELS, pkg.eventType, lang)}
+</span>
                         </div>
                         {venue.priceVisibility !== "QUOTE_ON_REQUEST" && (
                           <div className="mt-1 text-lg font-bold text-brand-800">
@@ -606,8 +618,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       <ChevronLeft className="h-4 w-4" />
                     </button>
                     <span className="min-w-[116px] text-center text-xs font-semibold text-slate-700">
-                      {formatMonthLabel(month)}
-                    </span>
+                      {formatMonthLabel(month, lang)}
+</span>
                     <button
                       type="button"
                       onClick={() => setMonth(shiftMonth(month, 1))}
@@ -630,15 +642,15 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                   >
                     {venue.halls.map((h) => (
                       <option key={h.id} value={h.id}>
-                        {h.name} (Dining {h.capacityDining})
-                      </option>
+                        {lang === "bn" && h.nameBn ? h.nameBn : h.name} ({t.diningCap} {h.capacityDining})
+</option>
                     ))}
                   </select>
                 </div>
 
                 {/* Weekday Headers */}
                 <div className="mt-4 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-500">
-                  {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+                  {(lang === "bn" ? ["রবি", "সোম", "মঙ্গল", "বুধ", "বৃহঃ", "শুক্র", "শনি"] : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]).map((d) => (
                     <div key={d}>{d}</div>
                   ))}
                 </div>
@@ -693,7 +705,7 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     <span className="h-2.5 w-2.5 rounded bg-rose-200" /> {t.booked}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-gold-500" /> Logno
+                    <span className="h-2 w-2 rounded-full bg-gold-500" /> {L("Logno", "লগ্ন")}
                   </span>
                 </div>
               </div>
@@ -744,8 +756,13 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+                    <p className="text-xs font-semibold text-brand-800">
+                      {L(`Step ${step} of 3`, `ধাপ ${step.toLocaleString("bn-BD")}/৩`)} ·{" "}
+                      {[L("Date and time", "তারিখ ও সময়"), L("Your event", "আপনার অনুষ্ঠান"), L("Your details", "আপনার তথ্য")][step - 1]}
+                    </p>
+                    <fieldset hidden={step !== 1} disabled={step !== 1} className="min-w-0 space-y-3">
                     {!selectedDate && (
-                      <p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+<p className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
                         {t.selectDatePrompt}
                       </p>
                     )}
@@ -782,6 +799,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       </div>
                     </div>
 
+                    </fieldset>
+
+                    <fieldset hidden={step !== 2} disabled={step !== 2} className="min-w-0 space-y-3">
                     <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <label className="text-xs font-medium text-slate-700">{L("Event Type", "অনুষ্ঠানের ধরন")}</label>
@@ -790,12 +810,12 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                           onChange={(e) => setEventType(e.target.value)}
                           className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500"
                         >
-                          <option value="WEDDING">{L("Wedding / Biye", "বিয়ে")}</option>
-                          <option value="RECEPTION">{L("Walima / Reception", "ওয়ালিমা / রিসেপশন")}</option>
-                          <option value="HOLUD">{L("Gaye Holud", "গায়ে হলুদ")}</option>
-                          <option value="CORPORATE">{L("Corporate Event", "কর্পোরেট অনুষ্ঠান")}</option>
-                          <option value="SEMINAR">{L("Seminar / Conference", "সেমিনার / সম্মেলন")}</option>
-                          <option value="BIRTHDAY">{L("Birthday / Anniversary", "জন্মদিন / বার্ষিকী")}</option>
+                          <option value="WEDDING">{label(EVENT_LABELS, "WEDDING", lang)}</option>
+                          <option value="RECEPTION">{label(EVENT_LABELS, "RECEPTION", lang)}</option>
+                          <option value="HOLUD">{label(EVENT_LABELS, "HOLUD", lang)}</option>
+                          <option value="CORPORATE">{label(EVENT_LABELS, "CORPORATE", lang)}</option>
+                          <option value="SEMINAR">{label(EVENT_LABELS, "SEMINAR", lang)}</option>
+                          <option value="BIRTHDAY">{label(EVENT_LABELS, "BIRTHDAY", lang)}</option>
                         </select>
                       </div>
                       <div>
@@ -887,8 +907,10 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       )}
                     </div>
 
+                    </fieldset>
+
                     {/* Estimate Summary */}
-                    {estimate && venue.priceVisibility !== "QUOTE_ON_REQUEST" && (
+                    {step > 1 && !slotTaken && estimate && venue.priceVisibility !== "QUOTE_ON_REQUEST" && (
                       <div className="rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-xs">
                         <PriceLines breakdown={estimate.breakdown} lang={lang} />
                         <div className="mt-1.5 flex justify-between text-slate-700">
@@ -906,8 +928,9 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                       </div>
                     )}
 
+                    <fieldset hidden={step !== 3} disabled={step !== 3} className="min-w-0 space-y-3">
                     <div className="space-y-2.5 pt-1">
-                      <input
+<input
                         type="text"
                         required
                         placeholder={L("Your full name", "আপনার পুরো নাম")}
@@ -990,6 +1013,18 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                         </p>
                       ))}
 
+                    <label className="flex items-start gap-2 text-xs font-medium text-slate-700">
+                      <input type="checkbox" required checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />
+                      <span>
+                        {L("I agree to the", "আমি মেনে নিচ্ছি")}{" "}
+                        <a className="underline" target="_blank" href={`/legal/terms${lang === "bn" ? "?lang=bn" : ""}`}>{L("terms", "শর্তাবলি")}</a>{" "}
+                        {L("and", "ও")}{" "}
+                        <a className="underline" target="_blank" href={`/legal/privacy${lang === "bn" ? "?lang=bn" : ""}`}>{L("privacy policy", "গোপনীয়তা নীতি")}</a>
+                      </span>
+                    </label>
+
+                    </fieldset>
+
                     {slotTaken && (
                       <p className="rounded-lg bg-amber-50 p-2.5 text-xs font-medium text-amber-900">
                         {waitlisted
@@ -1004,8 +1039,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
 
                     {errorMsg && (
                       <div className="rounded-lg bg-rose-50 p-2.5 text-xs font-medium text-rose-700">
-                        {errorMsg}
-                      </div>
+                        {translateError(errorMsg, lang)}
+</div>
                     )}
 
                     <button
@@ -1015,14 +1050,21 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
                     >
                       {submitting
                         ? L("Submitting...", "পাঠানো হচ্ছে...")
-                        : slotTaken
+                        : step < 3
+                          ? L("Next", "পরের ধাপ")
+                          : slotTaken
                           ? lang === "bn"
                             ? "অপেক্ষার তালিকায় যোগ দিন"
                             : "Join the waitlist"
                           : t.submitRequest}
                     </button>
+                    {step > 1 && (
+                      <button type="button" onClick={() => setStep(slotTaken ? 1 : step - 1)} className="w-full py-1 text-sm font-semibold text-brand-700">
+                        {L("Back", "আগের ধাপ")}
+                      </button>
+                    )}
                     <p className="flex items-center justify-center gap-1 text-[11px] text-slate-500">
-                      <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
+<ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
                       {t.noAccountNeeded}
                     </p>
                   </form>
@@ -1046,8 +1088,8 @@ export function VenueMicrositeClient({ venue }: { venue: MicrositeVenue }) {
             <X className="h-6 w-6" />
           </button>
           <img
-            src={lightboxImg}
-            alt="Gallery preview"
+            src={photo(lightboxImg, 1280)}
+alt="Gallery preview"
             className="max-h-[85vh] max-w-full rounded-xl object-contain"
           />
         </div>

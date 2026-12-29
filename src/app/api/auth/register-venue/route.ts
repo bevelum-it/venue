@@ -4,6 +4,7 @@ import { isValidBdPhone, normalizeBdPhone, slugify } from "@/lib/phone";
 import { hashPassword, MIN_PASSWORD_LENGTH, setSessionCookie } from "@/lib/auth";
 import { readHallNumbers } from "@/lib/hall-fields";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { POLICY_VERSION } from "@/lib/legal";
 import { handleApiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest) {
@@ -44,6 +45,10 @@ export async function POST(req: NextRequest) {
         { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` },
         { status: 400 }
       );
+    }
+
+    if (body.acceptTerms !== true) {
+      return NextResponse.json({ error: "Please agree to the terms and privacy policy." }, { status: 400 });
     }
 
     const hallNumbers = readHallNumbers(body);
@@ -119,7 +124,7 @@ export async function POST(req: NextRequest) {
           action: "VENUE_REGISTERED",
           targetType: "Venue",
           targetId: venue.id,
-          details: `Registered new venue "${venueName}" (pending KYC review).`,
+          details: `Registered new venue "${venueName}" (pending KYC review). Agreed to terms and privacy policy ${POLICY_VERSION}.`,
         },
       });
 

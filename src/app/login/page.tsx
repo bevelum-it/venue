@@ -4,10 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Building2, KeyRound, ShieldCheck } from "lucide-react";
-
+import { translateError } from "@/lib/i18n-errors";
+import { useLang } from "@/lib/lang";
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState("");
+  const { lang, L, toggle } = useLang();
+const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [requires2FA, setRequires2FA] = useState(false);
   const [otpCode, setOtpCode] = useState("");
@@ -26,7 +28,7 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Login failed.");
+        setError(data.error || "Something went wrong.");
         return;
       }
       if (data.requires2FA) {
@@ -36,14 +38,14 @@ export default function LoginPage() {
       router.push(data.redirectTo || "/dashboard");
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 px-4 py-12">
+    <div className="stitched flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-brand-950 via-brand-900 to-slate-900 px-4 py-12">
       <Link href="/" className="mb-8 flex items-center gap-2.5 text-white">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 shadow">
           <Building2 className="h-5 w-5" />
@@ -52,16 +54,19 @@ export default function LoginPage() {
       </Link>
 
       <div className="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl">
-        <h1 className="text-2xl font-bold text-slate-900">Sign in to VenueFlow</h1>
+        <button type="button" onClick={toggle} className="float-right text-xs font-semibold text-brand-700">
+          {lang === "en" ? "বাংলা" : "English"}
+        </button>
+        <h1 className="text-2xl font-bold text-slate-900">{L("Sign in to VenueFlow", "VenueFlow-তে লগইন")}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Use your email or Bangladeshi mobile number to access your isolated venue workspace.
-        </p>
+          {L("Use your email or Bangladeshi mobile number.", "আপনার ইমেইল বা বাংলাদেশি মোবাইল নম্বর দিন।")}
+</p>
 
         <form onSubmit={submitLogin} className="mt-6 space-y-4">
           <div>
             <label className="text-xs font-semibold text-slate-700">
-              Email or Mobile Number
-            </label>
+              {L("Email or Mobile Number", "ইমেইল বা মোবাইল নম্বর")}
+</label>
             <input
               type="text"
               required
@@ -73,7 +78,7 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700">Password</label>
+            <label className="text-xs font-semibold text-slate-700">{L("Password", "পাসওয়ার্ড")}</label>
             <input
               type="password"
               required
@@ -88,8 +93,8 @@ export default function LoginPage() {
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5">
               <label className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
                 <ShieldCheck className="h-4 w-4" />
-                6-digit code from your authenticator app
-              </label>
+                {L("6-digit code from your authenticator app", "অথেনটিকেটর অ্যাপের ৬ সংখ্যার কোড")}
+</label>
               <input
                 type="text"
                 required
@@ -105,8 +110,8 @@ export default function LoginPage() {
 
           {error && (
             <div className="rounded-lg bg-rose-50 p-2.5 text-xs font-medium text-rose-700">
-              {error}
-            </div>
+              {translateError(error, lang)}
+</div>
           )}
 
           <button
@@ -115,15 +120,15 @@ export default function LoginPage() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-700 py-3 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
           >
             <KeyRound className="h-4 w-4" />
-            {loading ? "Signing in..." : requires2FA ? "Verify & Sign In" : "Sign In"}
+            {loading ? L("Signing in...", "লগইন হচ্ছে...") : requires2FA ? L("Verify & Sign In", "যাচাই করে লগইন") : L("Sign In", "লগইন")}
           </button>
         </form>
 
         <p className="mt-6 text-center text-xs text-slate-600">
-          Own a convention hall?{" "}
-          <Link href="/register" className="font-semibold text-brand-700 hover:underline">
-            Register your venue
-          </Link>
+          {L("Own a convention hall?", "আপনার কনভেনশন হল আছে?")}{" "}
+<Link href="/register" className="font-semibold text-brand-700 hover:underline">
+            {L("Register your venue", "হল নিবন্ধন করুন")}
+</Link>
         </p>
       </div>
     </div>

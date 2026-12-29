@@ -2,9 +2,12 @@
 // Needs db:dev, db:migrate, db:seed and a server on APP_URL (default http://localhost:3000).
 import assert from "node:assert/strict";
 import { SignJWT } from "jose";
+import { createHash } from "node:crypto";
 import { prisma } from "../src/lib/prisma";
+import { POLICY_VERSION } from "../src/lib/legal";
 import { visibleTags } from "../src/lib/hall-facts";
 import { matchTotpStep, totpCode } from "../src/lib/totp";
+import { isTrackingToken, trackingToken } from "../src/lib/tracking-token";
 
 const BASE = process.env.APP_URL || "http://localhost:3000";
 const run = Date.now().toString();
@@ -93,16 +96,19 @@ async function main() {
     where: { referenceCode: "VF-2612-AMN1" },
     include: { customer: true, payments: true, venue: true },
   });
+  // A link sent before tokens were derived is matched by its stored hash.
+  const old = { id: "x", trackingTokenHash: createHash("sha256").update("old-link").digest("hex") };
+  assert(isTrackingToken(old, "old-link") && !isTrackingToken(old, "other") && !isTrackingToken(old, old.trackingTokenHash));
   const track = "/api/public/track?ref=VF-2612-AMN1";
   const blind = await call(track);
   assert.equal(blind.status, 404);
   assert(!blind.text.includes("3344"));
   assert.equal((await call(`${track}&phone=01700000009`)).status, 404);
   assert.equal((await call(`${track}&phone=01715223344`)).status, 200);
-  assert.equal((await call(`${track}&token=${seeded.trackingToken}`)).status, 200);
+  assert.equal((await call(`${track}&token=${trackingToken(seeded.id)}`)).status, 200);
   const receipt = `/receipt/${seeded.payments[0].receiptNumber}`;
   assert(!(await call(`${receipt}?digits=3344`)).text.includes(seeded.customer.name));
-  assert((await call(`${receipt}?token=${seeded.trackingToken}`)).text.includes(seeded.customer.name));
+  assert((await call(`${receipt}?token=${trackingToken(seeded.id)}`)).text.includes(seeded.customer.name));
   pass("Tracker and receipts open only with the full phone number or secret link");
 
   const page = await call(`/v/${seeded.venue.slug}`);
@@ -114,7 +120,7 @@ async function main() {
   // --- public booking rules
   const halls = await prisma.hall.findMany({ where: { venueId: seeded.venueId }, orderBy: { capacityDining: "desc" } });
   const pkg = await prisma.eventPackage.findFirstOrThrow({ where: { hallId: halls[0].id } });
-  const good = { venueSlug: seeded.venue.slug, hallId: halls[0].id, eventDate: "2027-09-14", timeSlot: "NIGHT", guestCount: 300, customerName: "Test Customer", customerPhone: phoneB };
+  const good = { venueSlug: seeded.venue.slug, hallId: halls[0].id, eventDate: "2027-09-14", timeSlot: "NIGHT", guestCount: 300, customerName: "Test Customer", customerPhone: phoneB, acceptTerms: true, consent: true };
   const bad = {
     "past date": { eventDate: "2025-01-01" },
     "impossible date": { eventDate: "2027-02-31" },
@@ -147,7 +153,7 @@ async function main() {
   }
   assert.equal((await call("/api/auth/register-venue", signup)).status, 400);
   assert.equal(await prisma.user.count({ where: { phone: phoneC } }), 0);
-  const registered = await call("/api/auth/register-venue", { ...signup, ...numbers });
+  const registered = await call("/api/auth/register-venue", { ...signup, ...numbers, acceptTerms: true });
   assert.equal(registered.status, 201, registered.text);
   const newVenue = await prisma.venue.findUniqueOrThrow({ where: { id: registered.json.venue.id }, include: { halls: true } });
   const [newHall] = newVenue.halls;
@@ -184,7 +190,7 @@ async function main() {
   const check = (value: string, cookie = adminCookie) =>
     call("/api/admin/venues", { hallId: hall.id, fact: "parkingCount", value, verified: true }, cookie, "PATCH");
   const checked = async () =>
-    JSON.parse((await prisma.hall.findUniqueOrThrow({ where: { id: hall.id } })).verifiedJson).parkingCount;
+    ((await prisma.hall.findUniqueOrThrow({ where: { id: hall.id } })).verifiedJson as Record<string, string>).parkingCount;
 
   assert.equal((await answer({ lift: "maybe" })).status, 400);
   assert.equal((await answer({ parkingCount: "40", lift: "yes" })).status, 200);
@@ -204,12 +210,12 @@ async function main() {
 
   assert.equal((await answer({ parkingCount: "10" })).status, 200);
   assert.equal(await checked(), undefined);
-  await prisma.hall.update({ where: { id: hall.id }, data: { factsJson: "{}" } });
+  await prisma.hall.update({ where: { id: hall.id }, data: { factsJson: {} } });
   pass("Hall details are verified by admins only, and a changed answer loses its mark");
 
   // --- status changes, money limits and bad input
   const eventDate = new Date(Date.now() + 500 * 86_400_000).toISOString().slice(0, 10);
-  const request = { hallId: hall.id, eventDate, timeSlot: "NIGHT", customerName: "Limits", customerPhone: phoneB, status: "CONFIRMED" };
+  const request = { hallId: hall.id, eventDate, timeSlot: "NIGHT", customerName: "Limits", customerPhone: phoneB, status: "CONFIRMED", consent: true };
   for (const guestCount of [0, -5, "abc"]) {
     assert.equal((await call("/api/dashboard/bookings", { ...request, guestCount }, owner)).status, 400);
   }
@@ -238,6 +244,33 @@ async function main() {
   assert.equal((await call("/api/dashboard/venue", { defaultSecurityDeposit: 1e12 }, owner, "PATCH")).status, 400);
   assert.deepEqual(visibleTags(["Parking (120 cars)", "Stage", "Elevator"], { parkingCount: "40" }), ["Stage", "Elevator"]);
   pass("Blank names and bad numbers are refused, and old tags cannot contradict a fact");
+
+  // --- legal pages, consent and deletion requests
+  for (const doc of ["terms", "privacy", "refund"]) {
+    for (const query of ["", "?lang=bn"]) assert.equal((await call(`/legal/${doc}${query}`)).status, 200);
+  }
+  assert.equal((await call("/legal/nothing")).status, 404);
+  assert.equal((await call("/api/public/bookings", { ...good, eventDate: "2027-09-20", customerPhone: phoneC, acceptTerms: false })).status, 400);
+  const agreed = await call("/api/public/bookings", { ...good, eventDate: "2027-09-20", customerPhone: phoneC });
+  assert.equal(agreed.status, 201);
+  const stored = await prisma.booking.findUniqueOrThrow({ where: { referenceCode: agreed.json.referenceCode } });
+  assert(stored.consentAt && stored.consentVersion === POLICY_VERSION);
+  assert.equal((await call("/api/dashboard/bookings", { ...request, eventDate: "2027-09-21", consent: false }, owner)).status, 400);
+  assert.equal((await call("/api/public/data-requests", { name: "Ask", phone: "abc" })).status, 400);
+  assert.equal((await call("/api/public/data-requests", { name: `Ask ${run}`, phone: phoneC })).status, 201);
+  const open = await prisma.dataRequest.findFirstOrThrow({ where: { name: `Ask ${run}` } });
+  const handle = (cookie: string) => call("/api/admin/venues", { dataRequestId: open.id }, cookie, "PATCH");
+  assert.equal((await handle(owner)).status, 403);
+  assert.equal((await handle(adminCookie)).status, 200);
+  await prisma.dataRequest.delete({ where: { id: open.id } });
+  const taken = { hallId: halls[0].id, eventDate: "2027-09-23", timeSlot: "NIGHT", customerName: "Waiting", customerPhone: phoneC };
+  assert.equal((await call("/api/dashboard/bookings", { ...good, ...taken, status: "CONFIRMED" }, owner)).status, 201);
+  assert.equal((await call("/api/public/waitlist", taken)).status, 400);
+  assert.equal((await call("/api/public/waitlist", { ...taken, acceptTerms: true })).status, 201);
+  const queued = await prisma.waitlistEntry.findFirstOrThrow({ where: { hallId: halls[0].id, name: "Waiting" }, orderBy: { createdAt: "desc" } });
+  assert(queued.consentAt && queued.consentVersion === POLICY_VERSION);
+  await prisma.waitlistEntry.delete({ where: { id: queued.id } });
+  pass("Legal pages are live, consent is saved with a booking, and only an admin handles deletion requests");
   console.log("\nALL SECURITY CHECKS PASSED");
 }
 
