@@ -64,6 +64,7 @@ export default async function VenueMicrositePage({
       email: true,
       description: true,
       descriptionBn: true,
+      announcement: true,
       coverImageUrl: true,
       galleryJson: true,
       operatingHours: true,

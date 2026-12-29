@@ -34,6 +34,12 @@ export async function PATCH(req: NextRequest) {
     if (body.description !== undefined) data.description = String(body.description).trim();
     if (body.descriptionBn !== undefined)
       data.descriptionBn = body.descriptionBn ? String(body.descriptionBn).trim() : null;
+    if (body.announcement !== undefined) {
+      data.announcement = String(body.announcement ?? "").trim() || null;
+      if (String(data.announcement ?? "").length > 500) {
+        return NextResponse.json({ error: "Announcement must be 500 characters or less." }, { status: 400 });
+      }
+    }
     if (body.coverImageUrl !== undefined) data.coverImageUrl = String(body.coverImageUrl ?? "").trim() || null;
     if (body.galleryJson !== undefined) data.galleryJson = asList(body.galleryJson).map(String);
     if (body.operatingHours !== undefined) data.operatingHours = String(body.operatingHours).trim();

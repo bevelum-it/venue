@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
     const q = (searchParams.get("q") || "").trim().toLowerCase();
     const area = (searchParams.get("area") || "").trim().toLowerCase();
     const minCapacity = Number(searchParams.get("capacity") || "0") || 0;
+    const budget = Number(searchParams.get("budget") || "0") || 0;
     const sentDate = (searchParams.get("date") || "").trim();
     const date = isCalendarDate(sentDate) ? sentDate : "";
 
@@ -54,6 +55,11 @@ export async function GET(req: NextRequest) {
             ...v.halls.map((h) => Math.max(h.capacityDining, h.capacityWaiting))
           );
           if (maxCap < minCapacity) return false;
+        }
+        if (budget > 0) {
+          // A hall that hides its prices is left out, so the filter cannot reveal them.
+          if (v.priceVisibility === "QUOTE_ON_REQUEST") return false;
+          if (!v.halls.some((h) => Math.min(h.basePriceDay, h.basePriceNight) <= budget)) return false;
         }
         if (date) {
           // Keep venues that have at least 1 hall with at least 1 free slot (DAY or NIGHT)

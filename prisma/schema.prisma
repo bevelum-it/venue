@@ -52,6 +52,7 @@ model Venue {
   email                  String?
   description            String
   descriptionBn          String?
+  announcement           String? // notice shown on the public venue page
   logoUrl                String?
   coverImageUrl          String?
   galleryJson            Json   @default("[]")

@@ -12,6 +12,7 @@ import { asList, formatBdt } from "@/lib/phone";
 interface VenueProfile extends VenueRuleSettings {
   name: string;
   nameBn: string | null;
+  announcement: string | null;
   area: string;
   city: string;
   address: string;
@@ -36,15 +37,18 @@ interface HallItem extends HallNumbers, HallSettings {
 interface PackageItem {
   id: string;
   name: string;
+  nameBn: string | null;
   eventType: string;
   slotType: string;
   price: number;
+  inclusionsJson: unknown;
   hall?: { name: string } | null;
 }
 
 const EMPTY_HALL: Record<string, string> = { name: "", imageUrl: "" };
 const EMPTY_PACKAGE = {
   name: "",
+  nameBn: "",
   eventType: "WEDDING",
   slotType: "NIGHT",
   price: "",
@@ -78,6 +82,7 @@ export default function DashboardHallsPage() {
   const [hallForm, setHallForm] = useState(EMPTY_HALL);
   const [editingHallId, setEditingHallId] = useState<string | null>(null);
   const [newPkg, setNewPkg] = useState(EMPTY_PACKAGE);
+  const [editingPkg, setEditingPkg] = useState<PackageItem | null>(null);
 
   async function loadAll() {
     const [vRes, hRes, pRes] = await Promise.all([
@@ -274,27 +279,41 @@ export default function DashboardHallsPage() {
     loadAll();
   }
 
-  async function addPackage(e: React.FormEvent) {
+  function editPackage(p: PackageItem) {
+    const inclusions = asList<string>(p.inclusionsJson).join(", ");
+    setNewPkg({ name: p.name, nameBn: p.nameBn ?? "", eventType: p.eventType, slotType: p.slotType, price: String(p.price), inclusions });
+    setEditingPkg(p);
+  }
+
+  function resetPackageForm() {
+    setNewPkg(EMPTY_PACKAGE);
+    setEditingPkg(null);
+  }
+
+  async function savePackage(e: React.FormEvent) {
     e.preventDefault();
     setErr("");
     setMsg("");
+    // Untouched inclusions are not sent, so an item with a comma in it is not split in two.
+    const same = editingPkg && newPkg.inclusions === asList<string>(editingPkg.inclusionsJson).join(", ");
     const res = await fetch("/api/dashboard/packages", {
-      method: "POST",
+      method: editingPkg ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPkg),
+      body: JSON.stringify(editingPkg ? { ...newPkg, id: editingPkg.id, inclusions: same ? undefined : newPkg.inclusions } : newPkg),
     });
     if (!res.ok) {
       const data = await res.json();
-      setErr(data.error || L("Could not add the package.", "প্যাকেজ যোগ করা গেল না।"));
+      setErr(data.error || L("Could not save the package.", "প্যাকেজটি রাখা গেল না।"));
       return;
     }
-    setNewPkg(EMPTY_PACKAGE);
-    setMsg(L("Event package created.", "প্যাকেজ তৈরি হয়েছে।"));
+    setMsg(editingPkg ? L("Package updated.", "প্যাকেজ হালনাগাদ হয়েছে।") : L("Event package created.", "প্যাকেজ তৈরি হয়েছে।"));
+    resetPackageForm();
     loadAll();
   }
 
   async function deletePackage(id: string) {
     await fetch(`/api/dashboard/packages?id=${id}`, { method: "DELETE" });
+    if (editingPkg?.id === id) resetPackageForm();
     loadAll();
   }
 
@@ -388,6 +407,17 @@ export default function DashboardHallsPage() {
             />
           </label>
         </div>
+
+        <label className="block text-xs font-medium text-slate-700">
+          {L("Announcement on your public page (offer, closed dates). Leave empty to remove it.", "পাবলিক পেজের ঘোষণা (অফার, বন্ধের তারিখ)। সরাতে খালি রাখুন।")}
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={venue.announcement ?? ""}
+            onChange={(e) => setVenue({ ...venue, announcement: e.target.value })}
+            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          />
+        </label>
 
         {/* Cover Image Upload */}
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
@@ -693,24 +723,37 @@ export default function DashboardHallsPage() {
                   {tr(EVENT_LABELS, p.eventType)} · {tr(SLOT_LABELS, p.slotType)} · <strong>{formatBdt(p.price)}</strong>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => deletePackage(p.id)}
-                className="text-rose-500 hover:text-rose-700"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 gap-3">
+                <button type="button" onClick={() => editPackage(p)} aria-label={L("Edit package", "প্যাকেজ বদলান")} className="text-slate-500 hover:text-slate-800">
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deletePackage(p.id)}
+                  aria-label={L("Delete package", "প্যাকেজ মুছুন")}
+                  className="text-rose-500 hover:text-rose-700"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           ))}
         </div>
 
-        <form onSubmit={addPackage} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
+        <form onSubmit={savePackage} className="grid gap-2.5 border-t border-slate-100 pt-4 sm:grid-cols-4">
           <input
             required
             placeholder={L("Package name", "প্যাকেজের নাম")}
             value={newPkg.name}
             onChange={(e) => setNewPkg({ ...newPkg, name: e.target.value })}
             className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-2"
+          />
+          <input
+            placeholder={L("Bangla name (optional)", "বাংলা নাম (ঐচ্ছিক)")}
+            aria-label={L("Bangla package name", "প্যাকেজের বাংলা নাম")}
+            value={newPkg.nameBn}
+            onChange={(e) => setNewPkg({ ...newPkg, nameBn: e.target.value })}
+            className="rounded-xl border border-slate-200 px-3 py-2 text-sm sm:col-span-4"
           />
           <select
             value={newPkg.eventType}
@@ -720,6 +763,9 @@ export default function DashboardHallsPage() {
             <option value="WEDDING">{L("Wedding", "বিয়ে")}</option>
             <option value="HOLUD">{L("Holud", "হলুদ")}</option>
             <option value="CORPORATE">{L("Corporate", "কর্পোরেট")}</option>
+            {!["WEDDING", "HOLUD", "CORPORATE"].includes(newPkg.eventType) && (
+              <option value={newPkg.eventType}>{tr(EVENT_LABELS, newPkg.eventType)}</option>
+            )}
           </select>
           <input
             required
@@ -740,8 +786,14 @@ export default function DashboardHallsPage() {
             type="submit"
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-4"
           >
-            <Plus className="h-4 w-4" /> {L("Add Package", "প্যাকেজ যোগ করুন")}
+            {editingPkg ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{" "}
+            {editingPkg ? L("Save Package", "প্যাকেজ রাখুন") : L("Add Package", "প্যাকেজ যোগ করুন")}
           </button>
+          {editingPkg && (
+            <button type="button" onClick={resetPackageForm} className="text-sm font-semibold text-slate-600 sm:col-span-4">
+              {L("Cancel editing", "বদল বাতিল")}
+            </button>
+          )}
         </form>
       </div>
     </div>

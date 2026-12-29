@@ -78,6 +78,48 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  try {
+    const session = await requireVenueRole(MANAGEMENT_ROLES);
+    const body = await req.json();
+
+    const existing = await prisma.eventPackage.findFirst({
+      where: { id: String(body.id || ""), venueId: session.venueId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Package not found." }, { status: 404 });
+    }
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return NextResponse.json({ error: "Package name is required." }, { status: 400 });
+    }
+    const price = Math.round(Number(body.price)) || 0;
+    if (price <= 0) {
+      return NextResponse.json({ error: "Package price is required." }, { status: 400 });
+    }
+    if (price > MAX_INT) {
+      return NextResponse.json({ error: "This amount is too large." }, { status: 400 });
+    }
+
+    // Only what the form shows is changed; hall, slot and extra charges stay as they are.
+    const pkg = await prisma.eventPackage.update({
+      where: { id: existing.id },
+      data: {
+        name,
+        price,
+        eventType: String(body.eventType || existing.eventType),
+        ...(typeof body.nameBn === "string" && { nameBn: body.nameBn.trim() || null }),
+        ...(typeof body.inclusions === "string" && {
+          inclusionsJson: body.inclusions.split(",").map((s: string) => s.trim()).filter(Boolean),
+        }),
+      },
+    });
+    return NextResponse.json({ package: pkg });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
 export async function DELETE(req: NextRequest) {
   try {
     const session = await requireVenueRole(MANAGEMENT_ROLES);
