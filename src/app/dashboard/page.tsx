@@ -44,6 +44,7 @@ interface OverviewData {
     status: string;
     eventType: string;
     hall: { name: string };
+    customerName: string | null;
     customer: { name: string; phone: string };
   }[];
   paymentReminders: {
@@ -236,7 +237,7 @@ export default function DashboardOverviewPage() {
               <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                 <div>
                   <div className="font-semibold text-slate-900">
-                    {b.customer.name}{" "}
+                    {b.customerName ?? b.customer.name}{" "}
                     <span className="font-mono text-xs text-slate-400">({b.referenceCode})</span>
                   </div>
                   <div className="text-xs text-slate-500">

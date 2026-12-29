@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
         eventType: booking.eventType,
         guestCount: booking.guestCount,
         holdExpiresAt: booking.holdExpiresAt,
-        customerName: booking.customer.name,
+        customerName: booking.customerName ?? booking.customer.name,
         customerPhone: booking.customer.phone,
         venue: booking.venue,
         hall: booking.hall,

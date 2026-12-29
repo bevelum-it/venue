@@ -50,7 +50,7 @@ export async function GET() {
       timeSlot: b.timeSlot,
       status: b.status,
       hallName: b.hall.name,
-      customerName: b.customer.name,
+      customerName: b.customerName ?? b.customer.name,
       customerPhone: b.customer.phone,
       refundDueAmount: b.refundDueAmount,
       ledger: computeBookingLedger(b.totalRentPayable, b.securityDepositRequired, b.payments, b.status),
@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
     const appUrl = getAppUrl();
     const whatsappUrl = buildWhatsAppUrl(
       booking.customer.phone,
-      `Assalamu Alaikum ${booking.customer.name}, BDT ${amount.toLocaleString()} (${PAYMENT_CATEGORY_LABELS[category].en}) ${category.endsWith("_REFUND") ? "paid back by" : "received at"} ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?token=${trackingToken(booking.id)}`
+      `Assalamu Alaikum ${booking.customerName ?? booking.customer.name}, BDT ${amount.toLocaleString()} (${PAYMENT_CATEGORY_LABELS[category].en}) ${category.endsWith("_REFUND") ? "paid back by" : "received at"} ${booking.venue.name}. Receipt: ${receiptNumber}\nView PDF: ${appUrl}/receipt/${receiptNumber}?token=${trackingToken(booking.id)}`
     );
 
     await prisma.notificationLog.create({

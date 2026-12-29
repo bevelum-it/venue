@@ -205,6 +205,7 @@ model Booking {
   hallId                  String
   hall                    Hall          @relation(fields: [hallId], references: [id], onDelete: Cascade)
   customerId              String
+  customerName            String? // the name typed for this booking; the customer record is shared by phone number
   customer                Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
   packageId               String?
   package                 EventPackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)

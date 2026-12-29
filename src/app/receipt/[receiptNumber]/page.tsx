@@ -142,7 +142,7 @@ export default async function ReceiptPage({
                 Received From / গ্রাহকের তথ্য
               </div>
               <div className="mt-1 font-bold text-slate-900">
-                {payment.booking.customer.name}
+                {payment.booking.customerName ?? payment.booking.customer.name}
               </div>
               <div className="text-xs text-slate-600">{payment.booking.customer.phone}</div>
             </div>

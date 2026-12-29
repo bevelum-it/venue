@@ -140,6 +140,8 @@ async function main() {
   assert.equal((await call("/api/public/bookings", { ...good, customerName: "Impostor", customerWhatsapp: "01700000009" })).status, 201);
   const customer = await prisma.customer.findFirstOrThrow({ where: { phone: `+88${phoneB}` } });
   assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", `+88${phoneB}`]);
+  const names = await prisma.booking.findMany({ where: { customerId: customer.id }, select: { customerName: true } });
+  assert.deepEqual(names.map((b) => b.customerName).sort(), ["Impostor", "Test Customer"]);
   pass("A stranger's request cannot change an existing customer's contact details");
 
   // --- owner-entered prices and capacities

@@ -93,13 +93,13 @@ export async function GET() {
           paymentReminders.push({
             id: b.id,
             referenceCode: b.referenceCode,
-            customerName: b.customer.name,
+            customerName: b.customerName ?? b.customer.name,
             dueDate,
             amount,
             overdue: dueDate < today,
             whatsappUrl: buildWhatsAppUrl(
               b.customer.phone,
-              `Assalamu Alaikum ${b.customer.name}, BDT ${amount.toLocaleString()} for your booking ${b.referenceCode} at ${session.venueName} is due on ${dueDate} (Bangladesh time). Details: ${getAppUrl()}/track?ref=${b.referenceCode}&token=${trackingToken(b.id)}`
+              `Assalamu Alaikum ${b.customerName ?? b.customer.name}, BDT ${amount.toLocaleString()} for your booking ${b.referenceCode} at ${session.venueName} is due on ${dueDate} (Bangladesh time). Details: ${getAppUrl()}/track?ref=${b.referenceCode}&token=${trackingToken(b.id)}`
             ),
           });
         }

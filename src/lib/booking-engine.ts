@@ -86,7 +86,7 @@ export async function expireStaleHolds(): Promise<number> {
           message: `Hold expired for ${booking.referenceCode} (${booking.hall.name} on ${booking.eventDate}). Slot is now available again.`,
           whatsappUrl: buildWhatsAppUrl(
             booking.customer.phone,
-            `Hello ${booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} (Bangladesh time) has expired.`
+            `Hello ${booking.customerName ?? booking.customer.name}, your temporary hold for booking ${booking.referenceCode} on ${booking.eventDate} (Bangladesh time) has expired.`
           ),
         },
       });
@@ -199,6 +199,7 @@ export interface CreateBookingWithLockInput {
   /** A function saves the customer inside the booking's transaction, so a refused booking saves nothing. */
   customerId: string | ((tx: Tx) => Promise<string>);
   packageId?: string | null;
+  customerName?: string | null;
   eventDate: string;
   timeSlot: TimeSlotType;
   customStartTime?: string | null;
@@ -273,6 +274,7 @@ export async function createBookingWithLock(input: CreateBookingWithLockInput) {
           hallId: input.hallId,
           customerId: typeof input.customerId === "string" ? input.customerId : await input.customerId(tx),
           packageId: input.packageId ?? null,
+          customerName: input.customerName ?? null,
           referenceCode: generateReferenceCode(),
           eventDate: dbDay(input.eventDate),
           timeSlot: input.timeSlot,
