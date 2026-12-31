@@ -70,7 +70,7 @@ export default async function QuotePage({
 
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {[
-              ["গ্রাহক", booking.customer.name],
+              ["গ্রাহক", booking.customerName ?? booking.customer.name],
               ["হল", booking.hall.nameBn || booking.hall.name],
               ["তারিখ (বাংলাদেশ)", booking.eventDate],
               ["সময় (বাংলাদেশ)", `${SLOT_BN[booking.timeSlot]}, ${slotHours(booking.hall, booking.timeSlot)}`],

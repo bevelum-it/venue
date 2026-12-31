@@ -44,6 +44,7 @@ interface BookingItem {
   representativePhone: string | null;
   videoCallRequested: boolean;
   hall: { id: string; name: string };
+  customerName: string | null;
   customer: { name: string; phone: string };
   ledger: { rentPaid: number; rentDue: number; depositHeld: number };
   whatsappUrl: string;
@@ -735,11 +736,11 @@ export default function DashboardBookingsPage() {
                               PILL_CLASS[b.status] || "bg-slate-100 text-slate-700 border-slate-200"
                             }`}
                             title={`${slotShortLabel(b.timeSlot)} · ${b.hall.name} · ${
-                              b.isBlockedDate ? "BLOCKED" : b.customer.name
+                              b.isBlockedDate ? "BLOCKED" : b.customerName ?? b.customer.name
                             } (${tr(STATUS_LABELS, b.status)})`}
                           >
                             {slotShortLabel(b.timeSlot)}:{" "}
-                            {b.isBlockedDate ? "BLOCKED" : b.customer.name}
+                            {b.isBlockedDate ? "BLOCKED" : b.customerName ?? b.customer.name}
                           </button>
                         ))}
                         {dayItems.length > 3 && (
@@ -846,7 +847,7 @@ export default function DashboardBookingsPage() {
                                 }`}
                               >
                                 <div className="truncate font-bold">
-                                  {b.isBlockedDate ? "BLOCKED" : b.customer.name}
+                                  {b.isBlockedDate ? "BLOCKED" : b.customerName ?? b.customer.name}
                                 </div>
                                 <div className="truncate text-[10px] opacity-80">
                                   {b.hall.name} · {tr(STATUS_LABELS, b.status)}
@@ -958,7 +959,7 @@ export default function DashboardBookingsPage() {
                                       <div className="font-bold text-slate-900">
                                         {b.isBlockedDate
                                           ? L("Maintenance / Blocked", "মেরামত / ব্লক")
-                                          : b.customer.name}
+                                          : b.customerName ?? b.customer.name}
                                       </div>
                                       <div className="text-slate-500">
                                         {b.referenceCode} · {tr(EVENT_LABELS, b.eventType)} · {b.guestCount} {L("guests", "অতিথি")}
@@ -1022,7 +1023,7 @@ export default function DashboardBookingsPage() {
               <h3 className="mt-1 text-lg font-bold text-slate-900">
                 {selectedBooking.isBlockedDate
                   ? L("Maintenance / Blocked Date", "মেরামত / ব্লক করা তারিখ")
-                  : selectedBooking.customer.name}
+                  : selectedBooking.customerName ?? selectedBooking.customer.name}
               </h3>
               <p className="text-sm text-slate-600">
                 {selectedBooking.hall.name} · {selectedBooking.eventDate} ({tr(SLOT_LABELS, selectedBooking.timeSlot)}{L(", Bangladesh time) ·", ", বাংলাদেশ সময়) ·")}{" "}
@@ -1134,7 +1135,7 @@ export default function DashboardBookingsPage() {
                   </div>
                 </td>
                 <td className="px-4 py-3">
-                  <div className="font-medium text-slate-900">{b.customer.name}</div>
+                  <div className="font-medium text-slate-900">{b.customerName ?? b.customer.name}</div>
                   <div className="text-xs text-slate-500">{b.customer.phone}</div>
                   {b.representativePhone && (
                     <div className="text-xs text-slate-500">

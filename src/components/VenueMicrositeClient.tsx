@@ -85,6 +85,7 @@ export interface MicrositeVenue {
   email: string | null;
   description: string;
   descriptionBn: string | null;
+  announcement: string | null;
   coverImageUrl: string | null;
   galleryJson: unknown;
   operatingHours: string;
@@ -405,6 +406,12 @@ setSubmitting(true);
         <div className="grid gap-8 lg:grid-cols-12">
           {/* Left Content: About, Gallery, Halls, Packages */}
           <div className="space-y-8 lg:col-span-7">
+            {venue.announcement && (
+              <section role="status" className="rounded-2xl border border-gold-400 bg-gold-50 p-4 text-sm text-slate-800">
+                <h2 className="font-bold">{L("Announcement", "ঘোষণা")}</h2>
+                <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{venue.announcement}</p>
+              </section>
+            )}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-xl font-bold text-slate-900">
                 {lang === "bn" ? "ভেন্যু সম্পর্কে" : "About this Venue"}

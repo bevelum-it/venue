@@ -39,6 +39,7 @@ interface PaymentRow {
   reversedBy: { receiptNumber: string } | null;
   booking: {
     referenceCode: string;
+    customerName: string | null;
     customer: { name: string };
   };
 }
@@ -251,7 +252,7 @@ export default function DashboardFinancePage() {
               <tr key={p.id}>
                 <td className="px-4 py-3 font-mono text-xs font-bold">{p.receiptNumber}</td>
                 <td className="px-4 py-3 text-xs">
-                  <div>{p.booking.customer.name}</div>
+                  <div>{p.booking.customerName ?? p.booking.customer.name}</div>
                   <div className="font-mono text-slate-400">{p.booking.referenceCode}</div>
                 </td>
                 <td className="px-4 py-3 text-xs">

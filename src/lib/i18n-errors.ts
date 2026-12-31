@@ -26,6 +26,7 @@ const BN: [RegExp, string][] = [
   [/^Authentication required/, "আবার লগইন করুন।"],
   [/^You do not have permission|Access required|^Venue workspace required/, "এই কাজের অনুমতি আপনার নেই।"],
   [/^A user with this phone|^An account with this mobile/, "এই মোবাইল নম্বর বা ইমেইলে আগে থেকেই অ্যাকাউন্ট আছে।"],
+  [/^Announcement must be/, "ঘোষণা ৫০০ অক্ষরের মধ্যে লিখুন।"],
   [/^Booking not found/, "বুকিংটি পাওয়া যায়নি।"],
   [/^Confirm that the customer agreed/, "গ্রাহক শর্তাবলি ও গোপনীয়তা নীতিতে সম্মত হয়েছেন কিনা নিশ্চিত করুন।"],
   [/^(Customer|Hall|Package|Staff member|Payment|Venue|Open request|Hall or detail) not found/, "খোঁজা জিনিসটি পাওয়া যায়নি।"],

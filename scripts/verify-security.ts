@@ -140,6 +140,8 @@ async function main() {
   assert.equal((await call("/api/public/bookings", { ...good, customerName: "Impostor", customerWhatsapp: "01700000009" })).status, 201);
   const customer = await prisma.customer.findFirstOrThrow({ where: { phone: `+88${phoneB}` } });
   assert.deepEqual([customer.name, customer.whatsapp], ["Test Customer", `+88${phoneB}`]);
+  const names = await prisma.booking.findMany({ where: { customerId: customer.id }, select: { customerName: true } });
+  assert.deepEqual(names.map((b) => b.customerName).sort(), ["Impostor", "Test Customer"]);
   pass("A stranger's request cannot change an existing customer's contact details");
 
   // --- owner-entered prices and capacities
@@ -271,6 +273,27 @@ async function main() {
   assert(queued.consentAt && queued.consentVersion === POLICY_VERSION);
   await prisma.waitlistEntry.delete({ where: { id: queued.id } });
   pass("Legal pages are live, consent is saved with a booking, and only an admin handles deletion requests");
+  const mine = await prisma.eventPackage.findFirstOrThrow({ where: { hallId: halls[0].id } });
+  const pkgChange = { id: mine.id, name: mine.name, price: mine.price + 1 };
+  assert.equal((await call("/api/dashboard/packages", pkgChange, owner, "PATCH")).status, 200);
+  assert.equal((await prisma.eventPackage.findUniqueOrThrow({ where: { id: mine.id } })).price, mine.price + 1);
+  assert.equal((await call("/api/dashboard/packages", { ...pkgChange, price: 0 }, owner, "PATCH")).status, 400);
+  assert.equal((await call("/api/dashboard/packages", pkgChange, "", "PATCH")).status, 401);
+  const other = await prisma.venue.findFirstOrThrow({ where: { id: { not: mine.venueId } } });
+  const theirs = await prisma.eventPackage.create({ data: { venueId: other.id, name: "Theirs", eventType: "WEDDING", slotType: "DAY", price: 100 } });
+  assert.equal((await call("/api/dashboard/packages", { ...pkgChange, id: theirs.id }, owner, "PATCH")).status, 404);
+  await prisma.eventPackage.delete({ where: { id: theirs.id } });
+  assert.equal((await call("/api/dashboard/packages", { ...pkgChange, nameBn: "নতুন নাম" }, owner, "PATCH")).status, 200);
+  assert.equal((await prisma.eventPackage.findUniqueOrThrow({ where: { id: mine.id } })).nameBn, "নতুন নাম");
+  await prisma.eventPackage.update({ where: { id: mine.id }, data: { price: mine.price, nameBn: mine.nameBn } });
+  assert.equal((await call("/api/dashboard/venue", { announcement: "x".repeat(501) }, owner, "PATCH")).status, 400);
+  assert.equal((await call("/api/dashboard/venue", { announcement: `Notice ${run}` }, owner, "PATCH")).status, 200);
+  const home = await prisma.venue.findUniqueOrThrow({ where: { id: mine.venueId } });
+  assert((await call(`/v/${home.slug}`)).text.includes(`Notice ${run}`));
+  assert.equal((await call("/api/dashboard/venue", { announcement: "" }, owner, "PATCH")).status, 200);
+  assert.equal((await call("/api/public/venues?budget=1")).json.venues.length, 0);
+  assert((await call("/api/public/venues?budget=100000000")).json.venues.length > 0);
+  pass("Package editing stays inside the venue, the announcement shows, and the budget filter works");
   console.log("\nALL SECURITY CHECKS PASSED");
 }
 

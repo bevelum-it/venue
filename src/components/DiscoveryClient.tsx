@@ -57,6 +57,7 @@ export function DiscoveryClient({
   const [area, setArea] = useState("");
   const [capacity, setCapacity] = useState("");
   const [date, setDate] = useState("");
+  const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function runSearch(e?: React.FormEvent) {
@@ -68,6 +69,7 @@ export function DiscoveryClient({
       if (area.trim()) params.set("area", area.trim());
       if (capacity) params.set("capacity", capacity);
       if (date) params.set("date", date);
+      if (budget) params.set("budget", budget);
       const res = await fetch(`/api/public/venues?${params.toString()}`);
       const data = await res.json();
       setVenues(data.venues || []);
@@ -81,6 +83,7 @@ export function DiscoveryClient({
     setArea("");
     setCapacity("");
     setDate("");
+    setBudget("");
     setVenues(initialVenues);
   }
 
@@ -164,10 +167,26 @@ export function DiscoveryClient({
                   className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white"
                 />
               </div>
+              <div className="relative md:col-span-2">
+                <Wallet className="absolute left-3 top-3.5 h-4 w-4 text-slate-400" />
+                <select
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  aria-label={L("Budget", "বাজেট")}
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white"
+                >
+                  <option value="">{L("Any budget", "যেকোনো বাজেট")}</option>
+                  {[50000, 80000, 120000, 200000].map((n) => (
+                    <option key={n} value={n}>
+                      {L(`Up to ${formatBdt(n)}`, `${formatBdt(n)} পর্যন্ত`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
                 type="submit"
                 disabled={loading}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60 md:col-span-2"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-700 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-800 disabled:opacity-60 md:col-span-12"
               >
                 <Search className="h-4 w-4" />
                 {loading ? "..." : lang === "bn" ? "খুঁজুন" : "Search"}
@@ -206,7 +225,7 @@ export function DiscoveryClient({
               {date ? L(` available on ${date}`, ` · ${date} তারিখে ফাঁকা`) : ""}
             </p>
           </div>
-          {(q || area || capacity || date) && (
+          {(q || area || capacity || date || budget) && (
             <button
               type="button"
               onClick={reset}

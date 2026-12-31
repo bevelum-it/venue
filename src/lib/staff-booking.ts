@@ -131,6 +131,7 @@ export async function createStaffBooking(
     venueId: session.venueId,
     hallId: hall.id,
     customerId,
+    customerName: isBlockedDate ? null : String(body.customerName || "").trim(),
     eventDate,
     timeSlot,
     customStartTime: body.customStartTime ? String(body.customStartTime) : null,
